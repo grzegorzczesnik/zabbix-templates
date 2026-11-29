@@ -2,11 +2,26 @@
 
 An optimized, native SNMP template for QNAP NAS devices (tested on TVS-473e and TS-251). Designed for production environments: SNMP polling of system health, storage and network, SNMP traps for QTS events, advanced JavaScript preprocessing, context macros and dependency trees to prevent alert fatigue.
 
-**Template version:** 4.1.0 (Release)  
+**Template version:** 4.2.0 (Release)  
 **Requires:** Zabbix 8.0+  
 **Author:** Grzegorz Cześnik (grzegorz@net59.pl)
 
 ---
+
+## ✅ What's New in Version 4.2.0 (vs 4.1.0)
+
+No item key, trigger name or tag of 4.1.0 changed; import over 4.1.0 only adds elements. Verified on TVS-473e (QTS 5.2) on 2026-11-28.
+* **SMART attributes of every drive** from the QTS-MIB SMART table (`1.3.6.1.4.1.55062.1.10.3.1`). QTS shows the overall SMART status as *Good* until a drive is in a bad state; the raw attributes show trouble earlier. On the test NAS one 7-year-old HDD had 8 reallocated sectors while QTS showed *Good* and "bad sectors: 0".
+  * one master item *SMART attributes: Raw data* (`walk[]`, every hour) and three dependent discovery rules; values are selected by device and attribute name, not by row index, because the index changes when a drive is added or removed;
+  * *Reallocated sectors* (HDD) – Warning when the count grows (closed manually);
+  * *Current_Pending_Sector*, *Uncorrectable_Sector_Count* (HDD), *Media and Data Integrity Errors*, *Critical Warning* (NVMe) – High when above zero;
+  * *Percentage used* (NVMe wear) – Warning at `{$SMART.NVME.USED.WARN}` (80 %).
+* **No data from the QTS-MIB volume table:** *{volume}: Status is not responding (No data)* (Average, 2 hours). Without it the free space and status triggers of a volume would go silent if only this part of the SNMP agent stopped answering.
+* **No data from the SMART table:** *SMART attributes are not responding (No data)* (Average) – no value for 2 hours or an empty list (`[]`, e.g. after a QTS update removed the table). Without it all SMART attribute items and their triggers would go silent.
+* **Drive temperature thresholds per slot:** the temperature triggers use `{$TEMP.DISK.WARN:"{#DRIVESLOT}"}` and `{$TEMP.DISK.CRIT:"{#DRIVESLOT}"}`, so NVMe drives (which run hotter) can get their own thresholds on the host, e.g. `{$TEMP.DISK.WARN:"HDD5"}` = 65.
+* **Ping quality:** items *ICMP loss* and *ICMP response time*, triggers *High ICMP ping loss* and *High ICMP ping response time* (Warning, names and macros as in the Zabbix *ICMP Ping* template).
+* **Time until full:** new calculated items *Pool {#POOLID}: Time until full* and *{volume}: Time until full* (`timeleft()` of free space over the last 7 days, shown as e.g. `18d 6h`; *Not decreasing* when free space is not going down). The *Will be full in less than N days* triggers now use them, show `Time until full: …, Free: …` in *Operational data* and can be closed manually; the alert logic and thresholds are unchanged.
+* **Dashboard:** *Storage: Physical* gets three honeycombs – *Reallocated sectors* (yellow from 1), *SMART error counters* (red from 1) and *NVMe wear* (yellow from 70 %, red from 80 %); *Network & Services* gets the *ICMP response time* graph and the *ICMP loss* tile; *Storage: Logical* gets the *Time until full* honeycomb for all pools and volumes (red under 30 days, yellow 30–60 days, green above 60 days or *Not decreasing*).
 
 ## ✅ What's New in Version 4.1.0 (vs 4.0.0)
 
@@ -42,6 +57,15 @@ Versions 3.1.0–3.4.0 were internal work versions and were not published; 4.0.0
 Full list: [CHANGELOG.md](CHANGELOG.md).
 
 ---
+
+## ⬆️ Upgrade notes (4.1.0 → 4.2.0)
+
+* **Import over 4.1.0** with *Create new* and *Update existing*; nothing is renamed or removed, history is kept.
+* **First SMART values may raise nothing or something at once:** *… is above zero* fires right after the first poll if a drive already has pending or uncorrectable sectors. *Reallocated sector count has increased* needs two values, so an existing count (e.g. 8) does not fire – only a later increase does.
+* **Find the slot of a /dev/sdX device** before you need it: compare *Power-On_Hours* or *Temperature* in *Latest data* with QTS *Storage & Snapshots → Disks → SMART information*, and write the mapping down (see *Known issues*).
+* **NVMe temperature thresholds:** set `{$TEMP.DISK.WARN:"HDDn"}` and `{$TEMP.DISK.CRIT:"HDDn"}` on the host for slots with NVMe drives (e.g. 65/75 °C for WD Red SN700, rated up to 85 °C); without them the general 50/60 °C applies.
+* **Ping triggers depend on *Host is unavailable*;** 100 % loss is reported only by *Host is unavailable*.
+* **Fill-up forecast triggers:** after the import the open *Will be full…* problems are re-evaluated from the new *Time until full* items; *Operational data* shows the forecast and free space, and the problem can be closed manually after a clean-up (it reopens if free space keeps going down).
 
 ## ⬆️ Upgrade notes (4.0.0 → 4.1.0)
 
@@ -138,6 +162,8 @@ Volume, pool and interface macros support context, so you can set thresholds for
 | `{$CPU.UTIL.CRIT}` | `90` | Critical CPU utilization (%), checked as the 10-minute average. |
 | `{$EXT.FREE.MIN}` | `10` | Low free space threshold for external USB/eSATA drives (%). |
 | `{$FAN.SPEED.MIN}` | `200` | Minimum fan speed (RPM); below it the fan is treated as stopped. |
+| `{$ICMP_LOSS_WARN}` | `20` | ICMP packet loss warning threshold (%), as a 5-minute minimum. |
+| `{$ICMP_RESPONSE_TIME_WARN}` | `0.15` | ICMP response time warning threshold (s), as a 5-minute average. |
 | `{$MEMORY.UTIL.MAX}` | `90` | Memory utilization threshold (%) without cache and buffers, as a 5-minute minimum. |
 | `{$NET.IF.CONTROL}` | `1` | Alert when an interface goes down: 1 = yes, 0 = no. Context per interface, e.g. `{$NET.IF.CONTROL:"eth3"}` = 0 for a port that is intentionally not connected. |
 | `{$NET.IF.ERRORS.WARN}` | `2` | Packet error rate per interface (errors/s), inbound or outbound, as a 5-minute minimum. Context per interface. |
@@ -151,9 +177,10 @@ Volume, pool and interface macros support context, so you can set thresholds for
 | `{$QNAP.DRIVE.ENC.USB}` | `^33$` | Regular expression of QNAP enclosure IDs treated as USB by *USB Drive Hardware Discovery* (33 = USB on QTS 5.2). |
 | `{$QNAP.WEB.PORT}` | `8080` | TCP port of the QTS web interface, used by the service check and the *Open QTS* link. |
 | `{$QNAP.WEB.SCHEME}` | `http` | Scheme of the QTS web interface (`http` or `https`), used by the *Open QTS* link. |
+| `{$SMART.NVME.USED.WARN}` | `80` | NVMe wear warning threshold (%, SMART *Percentage Used*). |
 | `{$TEMP.CPU.CRIT}` | `85` | Critical CPU temperature (°C). |
-| `{$TEMP.DISK.CRIT}` | `60` | Critical drive temperature (°C). |
-| `{$TEMP.DISK.WARN}` | `50` | Warning drive temperature (°C). |
+| `{$TEMP.DISK.CRIT}` | `60` | Critical drive temperature (°C). Context per slot, e.g. `{$TEMP.DISK.CRIT:"HDD5"}`. |
+| `{$TEMP.DISK.WARN}` | `50` | Warning drive temperature (°C). Context per slot, e.g. `{$TEMP.DISK.WARN:"HDD5"}`. |
 | `{$TEMP.SYSTEM.CRIT}` | `65` | Critical system (motherboard) temperature (°C). |
 | `{$VFS.FREE.MIN.CRIT}` | `10` | Critically low free space on a volume (%). |
 | `{$VFS.FREE.MIN.WARN}` | `20` | Low free space on a volume (%). |
@@ -173,8 +200,9 @@ Volume, pool and interface macros support context, so you can set thresholds for
 * **Physical Drive Discovery**: Temperatures, capacity, SMART codes and status, serial number for internal drives (HDD/SSD, NVMe on QM2 cards); USB drives are skipped (`{$QNAP.DRIVE.ENC.EXCLUDE}`), so they have no serial number item; temperature triggers with 5 °C hysteresis.
 * **External Drive Discovery (USB/eSATA)**: Status, total size and free space in exact bytes (QTS-MIB volume table, same index as the legacy table – verified 2026-11-27 with a USB drive); names show the volume label and the USB port, e.g. `USB drive BACKUP (port 4): Free space`.
 * **USB Drive Hardware Discovery**: serial number and model of USB drives (QTS-MIB drive table), named by USB port, e.g. `USB port 4: Serial number`; no triggers.
+* **SMART Reallocated Sectors / Error Counters / NVMe Wear Discovery** (dependent on *SMART attributes: Raw data*): reallocated sectors, pending and uncorrectable sectors, NVMe media errors, critical warning and wear per drive, named by Linux device (`/dev/sda: Reallocated sectors`). Error counters carry a short attribute name: `/dev/sda Pending: Current_Pending_Sector`, `/dev/nvme0n1 Critical warn: Critial Warning`.
 * **Fan Discovery**: RPM and fan controller status.
-* **Storage Pool Discovery**: Total capacity, free space and utilization per storage pool (QTS-MIB), low free space triggers and fill-up forecast.
+* **Storage Pool Discovery**: Total capacity, free space and utilization per storage pool (QTS-MIB), low free space triggers, fill-up forecast and *Time until full*.
 * **RAID Group Discovery**: Array status (QTS states mapped to numeric codes), capacity and rebuild progress. *Free space* is disabled by default (QTS reports 0).
 * **Logical Volume Discovery**: Free space, total size (exact bytes from the QTS-MIB volume table `1.3.6.1.4.1.55062.1.10.9.1`; names from the legacy table, same index – verified 2026-11-25 on 17 volumes) and utilization, volume status (*Status is not Ready*), low free space triggers and fill-up forecast.
 
@@ -187,6 +215,8 @@ All trigger names end with `on {HOST.NAME}` (omitted below). `{volume}` stands f
 | Source | Trigger | Severity | `scope` | Open QTS | Note |
 |---|---|---|---|---|---|
 | Template | `Host is unavailable` | Disaster | availability |  |  |
+| Template | `High ICMP ping loss` | Warning | performance |  |  |
+| Template | `High ICMP ping response time` | Warning | performance |  |  |
 | Template | `SMB service is down` | High | availability |  |  |
 | Template | `QTS web interface is down` | Average | availability |  |  |
 | Template | `CPU usage data is not responding (No data)` | Average | availability |  |  |
@@ -203,6 +233,7 @@ All trigger names end with `on {HOST.NAME}` (omitted below). `{volume}` stands f
 | Template | `Memory metrics are not responding (No data)` | Average | availability |  |  |
 | Template | `High memory utilization (>{$MEMORY.UTIL.MAX}% for 5m)` | Average | performance | ✓ |  |
 | Template | `No SNMP data collection` | Average | availability |  |  |
+| Template | `SMART attributes are not responding (No data)` | Average | availability |  |  |
 | Ethernet Interface | `{#IFNAME}: Interface speed changed` | Information | performance |  |  |
 | Ethernet Interface | `{#IFNAME}: Interface is down` | High | availability |  |  |
 | Ethernet Interface | `{#IFNAME}: High bandwidth utilization (>{$NET.IF.UTIL.MAX}%)` | Warning | performance |  |  |
@@ -214,20 +245,24 @@ All trigger names end with `on {HOST.NAME}` (omitted below). `{volume}` stands f
 | Physical Drive | `{#DRIVESLOT}: Temperature is critical ({ITEM.VALUE1})` | High | health | ✓ |  |
 | Physical Drive | `{#DRIVESLOT}: Temperature is high ({ITEM.VALUE1})` | Warning | health | ✓ |  |
 | Physical Drive | `{#DRIVESLOT}: Temperature sensor is not responding (No data)` | Average | availability |  |  |
+| SMART | `{#SMARTDEV}: Reallocated sector count has increased` | Warning | health | ✓ | manual close |
+| SMART | `{#SMARTDEV}: {#SMARTATTR} is above zero` | High | health | ✓ |  |
+| SMART | `{#SMARTDEV}: NVMe wear is high (>={$SMART.NVME.USED.WARN}%)` | Warning | health | ✓ |  |
 | External Drive | `USB drive {#EXTLABEL} (port N): Connected` | Information | availability |  | not discovered |
 | External Drive | `USB drive {#EXTLABEL} (port N): Status is not Ready` | High | health | ✓ |  |
 | External Drive | `USB drive {#EXTLABEL} (port N): Low free space (<{$EXT.FREE.MIN}%)` | Average | capacity | ✓ |  |
 | Fan | `Fan {#FANID}: Speed is too low or stopped ({ITEM.VALUE1})` | High | health | ✓ |  |
 | Fan | `Fan {#FANID}: Speed sensor is not responding (No data)` | Average | availability |  |  |
 | Fan | `Fan {#FANID}: System reports failure` | High | health | ✓ |  |
-| Storage Pool | `Pool {#POOLID}: Will be full in less than {$POOL.FULL.DAYS.WARN:"{#POOLID}"} days` | Warning | capacity | ✓ |  |
+| Storage Pool | `Pool {#POOLID}: Will be full in less than {$POOL.FULL.DAYS.WARN:"{#POOLID}"} days` | Warning | capacity | ✓ | manual close |
 | Storage Pool | `Pool {#POOLID}: Critically low free space` | High | capacity | ✓ |  |
 | Storage Pool | `Pool {#POOLID}: Low free space` | Warning | capacity | ✓ |  |
 | RAID Group | `RAID {#RAIDID}: Maintenance or synchronization in progress` | Warning | health | ✓ |  |
 | RAID Group | `RAID {#RAIDID}: Status is critical (Degraded/Failed)` | High | health | ✓ |  |
 | RAID Group | `RAID {#RAIDID}: Status is not responding (No data)` | Average | availability |  |  |
-| Logical Volume | `{volume}: Will be full in less than {$VFS.FULL.DAYS.WARN:"{#VOLUMENAME}"} days` | Warning | capacity | ✓ |  |
+| Logical Volume | `{volume}: Will be full in less than {$VFS.FULL.DAYS.WARN:"{#VOLUMENAME}"} days` | Warning | capacity | ✓ | manual close |
 | Logical Volume | `{volume}: Status is not Ready` | High | health | ✓ |  |
+| Logical Volume | `{volume}: Status is not responding (No data)` | Average | availability |  |  |
 | Logical Volume | `{volume}: Critically low free space` | High | capacity | ✓ |  |
 | Logical Volume | `{volume}: Low free space` | Warning | capacity | ✓ |  |
 | Disk Performance | `{volume}: High I/O latency (>{$VOL.LATENCY.WARN:"{#VOLNAME}"} ms for 15m)` | Warning | performance | ✓ |  |
@@ -238,9 +273,9 @@ All trigger names end with `on {HOST.NAME}` (omitted below). `{volume}` stands f
 
 Built-in multi-page dashboard (slideshow can be started manually):
 * **System Overview:** model, uptime, firmware, Ping/SNMP availability; gauges for CPU, CPU and system temperature, memory; storage health row (drive SMART, RAID groups, pool utilization); *Active Alerts* and *QTS events (SNMP traps)* with the `qts_module` tag.
-* **Storage: Physical:** SMART status honeycomb (all drives, including M.2 on QM2 cards), drive temperature graph with trigger lines, hottest drives.
-* **Storage: Logical:** RAID group status and space utilization of volumes and pools, free space per pool and per volume, IOPS and latency graphs.
-* **Network & Services:** interface status, mirrored traffic graph (in above, out below zero), *Interface Health* (speed and errors per port; yellow on any error, red from 2 errors/s), SMB and QTS web availability.
+* **Storage: Physical:** SMART status honeycomb (all drives, including M.2 on QM2 cards), drive temperature graph with trigger lines, hottest drives; reallocated sectors, SMART error counters and NVMe wear per `/dev` device.
+* **Storage: Logical:** RAID group status and space utilization of volumes and pools, free space per pool and per volume, IOPS and latency graphs, time until full per pool and per volume.
+* **Network & Services:** interface status, mirrored traffic graph (in above, out below zero), *Interface Health* (speed and errors per port; yellow on any error, red from 2 errors/s), SMB and QTS web availability, ping response time graph and packet loss.
 * **Hardware Health:** CPU and system temperature over time, per-core utilization, fan status and speed.
 
 ---
@@ -272,16 +307,23 @@ Built-in multi-page dashboard (slideshow can be started manually):
 | *Storage Pool Discovery* finds nothing or its items are *Not supported* | Not seen so far: the QTS-MIB pool table answers on TVS-473e (QTS 5.2, 2026-11-24) and TS-251 (2026-11-27). An older QTS version may not have it | Check with `snmpwalk -v2c -c '<COMMUNITY>' <NAS-IP> 1.3.6.1.4.1.55062.1.10.7.1.2` – it must list the pools. If not, disable the rule on that host |
 | Pool free space differs from volume free space | A pool holds volumes, snapshots and reserved space – two different measurements | Expected |
 | Dashboard colours do not follow a threshold changed on the host (e.g. `{$TEMP.CPU.CRIT}`) | Thresholds in dashboard widgets are fixed numbers, not macros | Edit the widget thresholds in the template dashboard as well |
-| *Will be full in less than N days* does not fire right after linking, or fires after a one-off large copy | `timeleft()` extrapolates the free space trend of the last 7 days | Expected; it closes by itself when the forecast is longer than twice the threshold |
+| *Will be full in less than N days* does not fire right after linking, or fires after a one-off large copy | `timeleft()` extrapolates the free space trend of the last 7 days | Expected; it closes by itself when the forecast is longer than twice the threshold, which after a one-off copy or clean-up can take up to 7 days (the old values must leave the 7-day window); after a clean-up you can close it manually. *Time until full* shows the current forecast |
 | *Open QTS* opens the wrong address | The link uses `{HOST.CONN}` (address of the host SNMP interface), `{$QNAP.WEB.SCHEME}` and `{$QNAP.WEB.PORT}` | Set the two macros on the host; the SNMP interface must use the address under which QTS is reachable from your browser |
 | *Status is not Ready* fires for a short operation (e.g. a volume check) | Only `Ready` was observed (17 volumes, 2026-11-26); other QTS status texts are not known, so every other text raises the problem | Close it manually if expected; report the status text so it can be handled |
 | *Memory: Available* is *Not supported* or shows a wrong value | Not seen so far: index 11 of `hrStorage` is *Available memory* on TVS-473e (QTS 5.2, 2026-11-26) and TS-251 (2026-11-27). Another QTS version or model may have no such entry or have it at another index | Check with `snmpget -v2c -c '<COMMUNITY>' <NAS-IP> 1.3.6.1.2.1.25.2.3.1.3.11` – the answer must be `"Available memory"`. If not, disable *Memory: Available*, *Memory utilization* and *High memory utilization* on that host |
 | *Physical Drive Discovery* shows *item prototype with the same key already exists* while a USB drive is connected | 3.x: a USB drive appears in the QTS drive table without a slot label | Fixed in 4.0.0 by the filter `{$QNAP.DRIVE.ENC.EXCLUDE}` (`^33$`, USB enclosure on QTS 5.2). If your USB enclosure has another ID (QTS-MIB `1.3.6.1.4.1.55062.1.10.34`), change the macro on the host |
 | Drives on a QM2 card are named `HDD5`, `HDD6`; an SSD added to an internal M.2 slot may shift the labels | Slot labels come from the legacy NAS-MIB slot table, joined to the drive table by index | Compare *Serial number* with QTS (*Storage & Snapshots → Disks/VJBOD*) after every drive change |
-| After a USB drive is ejected its items show *Not supported* (*No Such Instance currently exists at this OID*) | The volume is gone from the SNMP tables; observed 2026-11-27 | Expected. After the next *External Drive Discovery* run (up to 1h) the items are marked as not discovered and kept for 365 days (`lifetime: 365d`, never disabled), so history stays. When the same drive was plugged into the same port again (2026-11-27), QTS gave it the same SNMP index and the same items resumed with continuous history; a different drive or port may get another index and new items |
+| After a USB drive is ejected its items show *Not supported* (*No Such Instance currently exists at this OID*) | The volume is gone from the SNMP tables; observed 2026-11-27 | Expected. After the next *External Drive Discovery* run (up to 1h) the items are marked as not discovered and kept for 365 days (`lifetime: 365d`, never disabled), so history stays. When the same drive was plugged in again – into the same port (2026-11-27) and into another port (front port 1 and back to rear port 4, 2026-11-29) – QTS gave it the same SNMP index: the same items (same item IDs) resumed with continuous history and Zabbix only renamed them to the new port. With several USB drives connected at once the index may differ; not tested |
 | USB drive name shows `()` or an empty label | The volume has no label (QTS-MIB column 8) or the QTS name has no `Drive: '…'` part | Cosmetic; item keys use the SNMP index |
-| *USB port N* label is not the physical port | The port number is the slot column of the QTS-MIB drive table; only slot 4 = USB port 4 was verified (2026-11-27) | Compare with QTS *External Devices*; the serial number identifies the drive in any case |
+| *USB port N* label is not the physical port | The port number is the slot column of the QTS-MIB drive table; verified on TVS-473e: slot 1 = front USB port, slot 4 = rear USB port (2026-11-27 and 2026-11-29); the same stick showed the same serial number in both ports | Other ports not checked – compare with QTS *External Devices*; the serial number identifies the drive in any case |
 | *High I/O latency* fires on a busy volume | The default 50 ms comes from one week on one NAS; RAID scrubbing or a long backup may keep HDD latency higher | Raise `{$VOL.LATENCY.WARN:"[Volume X, Pool N]"}` for that volume on the host |
+| SMART items are named `/dev/sda`, `/dev/sdb`… instead of slots | The QTS-MIB SMART table has the Linux device name only; the order does not follow the slots (test NAS 2026-11-28: `sdc` = HDD1, `sdd` = HDD2, `sda` = HDD3, `sdb` = HDD4) and may change after a drive replacement | Map the devices once with *Power-On_Hours* or *Temperature* against QTS *Storage & Snapshots → Disks → SMART information*, and again after every drive change |
+| Many Seagate SMART raw values are huge (e.g. *Command_Timeout* 4295032834, *Seek_Error_Rate* in billions) | Seagate packs several counters into one raw value | Not used by the template – only reallocated, pending and uncorrectable sectors and NVMe error counters are discovered |
+| A SMART attribute is missing on another drive or QTS version | Attribute names differ between vendors and QTS versions (QTS 5.2 uses *Retired_Block_Count* and the typo *Critial Warning*) | The filters also accept *Reallocated_Sector_Ct*, *Offline_Uncorrectable* and *Critical Warning*; check *SMART attributes: Raw data* (Test) for the names on your NAS |
+| *Status is not responding (No data)* of a volume needs 2 hours | The volume status item discards unchanged values with a 1-hour heartbeat; a shorter window would raise false problems | Expected |
+| The *NVMe wear* honeycomb does not follow a changed `{$SMART.NVME.USED.WARN}` | The widget thresholds are typed in as fixed numbers (70/80), not linked to the macro | After changing the macro, also change the widget thresholds on *Storage: Physical* |
+| The *Time until full* honeycomb does not follow changed `{$POOL.FULL.DAYS.WARN}` / `{$VFS.FULL.DAYS.WARN}` | The widget thresholds are typed in as fixed numbers in seconds (2592000 = 30 days, 5184000 = 60 days) | After changing the macros, also change the widget thresholds on *Storage: Logical* |
+| *Time until full* shows `Not decreasing (-1s)` | Zabbix always adds the raw value with its unit to a mapped value; the unit `s` is needed for the `1M 4d 11h` format | Cosmetic, expected (verified 2026-11-29 in *Latest data*, *Problems* and the honeycomb) |
 
 ---
 
@@ -300,11 +342,26 @@ See [CHANGELOG.md](CHANGELOG.md).
 
 Zoptymalizowany, natywny szablon SNMP dla serwerów NAS firmy QNAP (testowany na modelach TVS-473e oraz TS-251). Zaprojektowany dla środowisk produkcyjnych: odpytywanie SNMP stanu systemu, pamięci masowej i sieci, pułapki SNMP ze zdarzeniami QTS, preprocessing JavaScript, makra z kontekstem oraz drzewa zależności, aby zapobiegać fałszywym alarmom.
 
-**Wersja szablonu:** 4.1.0 (Release)  
+**Wersja szablonu:** 4.2.0 (Release)  
 **Wymagania:** Zabbix 8.0+  
 **Autor:** Grzegorz Cześnik (grzegorz@net59.pl)
 
 ---
+
+## ✅ Co nowego w wersji 4.2.0 (względem 4.1.0)
+
+Żaden klucz itemu, nazwa triggera ani tag z 4.1.0 się nie zmienił; import na 4.1.0 tylko dodaje elementy. Sprawdzone na TVS-473e (QTS 5.2) 28.11.2026.
+* **Atrybuty SMART każdego dysku** z tabeli SMART QTS-MIB (`1.3.6.1.4.1.55062.1.10.3.1`). QTS pokazuje ogólny status SMART jako *Good*, dopóki dysk nie jest w złym stanie; surowe atrybuty pokazują kłopoty wcześniej. Na testowym NAS-ie jeden 7-letni dysk HDD miał 8 realokowanych sektorów, a QTS pokazywał *Good* i „nieprawidłowe sektory: 0”.
+  * jeden item nadrzędny *SMART attributes: Raw data* (`walk[]`, co godzinę) i trzy zależne reguły odkrywania; wartości są wybierane po nazwie urządzenia i atrybutu, nie po indeksie wiersza, bo indeks zmienia się po dodaniu lub usunięciu dysku;
+  * *Reallocated sectors* (HDD) – Warning, gdy liczba rośnie (zamykany ręcznie);
+  * *Current_Pending_Sector*, *Uncorrectable_Sector_Count* (HDD), *Media and Data Integrity Errors*, *Critical Warning* (NVMe) – High, gdy powyżej zera;
+  * *Percentage used* (zużycie NVMe) – Warning od `{$SMART.NVME.USED.WARN}` (80 %).
+* **Brak danych z tabeli wolumenów QTS-MIB:** *{wolumen}: Status is not responding (No data)* (Average, 2 godziny). Bez niego triggery wolnego miejsca i statusu wolumenu ucichłyby, gdyby przestała odpowiadać tylko ta część agenta SNMP.
+* **Brak danych z tabeli SMART:** *SMART attributes are not responding (No data)* (Average) – brak wartości przez 2 godziny albo pusta lista (`[]`, np. gdy aktualizacja QTS usunęła tabelę). Bez niego wszystkie itemy atrybutów SMART i ich triggery ucichłyby.
+* **Progi temperatury dysków dla slotu:** triggery temperatury używają `{$TEMP.DISK.WARN:"{#DRIVESLOT}"}` i `{$TEMP.DISK.CRIT:"{#DRIVESLOT}"}`, więc dyski NVMe (cieplejsze) mogą mieć na hoście własne progi, np. `{$TEMP.DISK.WARN:"HDD5"}` = 65.
+* **Jakość pingu:** itemy *ICMP loss* i *ICMP response time*, triggery *High ICMP ping loss* i *High ICMP ping response time* (Warning, nazwy i makra jak w szablonie Zabbix *ICMP Ping*).
+* **Czas do zapełnienia:** nowe itemy obliczane *Pool {#POOLID}: Time until full* i *{volume}: Time until full* (`timeleft()` wolnego miejsca z ostatnich 7 dni, wyświetlane np. jako `18d 6h`; *Not decreasing*, gdy miejsca nie ubywa). Triggery *Will be full in less than N days* korzystają teraz z nich, pokazują `Time until full: …, Free: …` w *Operational data* i można je zamknąć ręcznie; logika alarmu i progi bez zmian.
+* **Dashboard:** na *Storage: Physical* trzy nowe kafelki – *Reallocated sectors* (żółte od 1), *SMART error counters* (czerwone od 1) i *NVMe wear* (żółte od 70 %, czerwone od 80 %); na *Network & Services* wykres *ICMP response time* i kafelek *ICMP loss*; na *Storage: Logical* kafelek *Time until full* dla wszystkich pul i wolumenów (czerwone poniżej 30 dni, żółte 30–60 dni, zielone powyżej 60 dni albo *Not decreasing*).
 
 ## ✅ Co nowego w wersji 4.1.0 (względem 4.0.0)
 
@@ -340,6 +397,15 @@ Wersje 3.1.0–3.4.0 były wewnętrznymi wersjami roboczymi i nie zostały opubl
 Pełna lista: [CHANGELOG.md](CHANGELOG.md).
 
 ---
+
+## ⬆️ Uwagi do aktualizacji (4.1.0 → 4.2.0)
+
+* **Import na 4.1.0** z *Create new* i *Update existing*; nic nie zmienia nazwy ani nie jest usuwane, historia zostaje.
+* **Pierwsze wartości SMART:** *… is above zero* zadziała zaraz po pierwszym odczycie, jeśli dysk już ma sektory oczekujące albo nieczytelne. *Reallocated sector count has increased* potrzebuje dwóch wartości, więc istniejąca liczba (np. 8) nie daje alarmu – dopiero późniejszy wzrost.
+* **Ustal slot dla każdego /dev/sdX** zawczasu: porównaj *Power-On_Hours* albo *Temperature* w *Latest data* z QTS *Pamięć masowa i migawki → Dyski → Informacje SMART* i zapisz mapowanie (patrz *Znane problemy*).
+* **Progi temperatury NVMe:** ustaw na hoście `{$TEMP.DISK.WARN:"HDDn"}` i `{$TEMP.DISK.CRIT:"HDDn"}` dla slotów z dyskami NVMe (np. 65/75 °C dla WD Red SN700, który pracuje do 85 °C); bez nich obowiązuje ogólne 50/60 °C.
+* **Triggery pingu zależą od *Host is unavailable*;** 100 % straty zgłasza tylko *Host is unavailable*.
+* **Triggery prognozy zapełnienia:** po imporcie otwarte problemy *Will be full…* są liczone z nowych itemów *Time until full*; *Operational data* pokazuje prognozę i wolne miejsce, a po porządkach problem można zamknąć ręcznie (otworzy się ponownie, jeśli miejsca dalej ubywa).
 
 ## ⬆️ Uwagi do aktualizacji (4.0.0 → 4.1.0)
 
@@ -436,6 +502,8 @@ Makra dla wolumenów, pul i interfejsów obsługują kontekst, więc próg dla p
 | `{$CPU.UTIL.CRIT}` | `90` | Krytyczne obciążenie CPU (%), liczone jako średnia z 10 minut. |
 | `{$EXT.FREE.MIN}` | `10` | Próg małej ilości wolnego miejsca na dyskach zewnętrznych USB/eSATA (%). |
 | `{$FAN.SPEED.MIN}` | `200` | Minimalna prędkość wentylatora (RPM); poniżej wentylator jest traktowany jako zatrzymany. |
+| `{$ICMP_LOSS_WARN}` | `20` | Próg ostrzeżenia o stracie pakietów ICMP (%), jako minimum z 5 minut. |
+| `{$ICMP_RESPONSE_TIME_WARN}` | `0.15` | Próg ostrzeżenia o czasie odpowiedzi ICMP (s), jako średnia z 5 minut. |
 | `{$MEMORY.UTIL.MAX}` | `90` | Próg wykorzystania pamięci (%) bez cache i buforów, jako minimum z 5 minut. |
 | `{$NET.IF.CONTROL}` | `1` | Alarm, gdy interfejs przestaje działać: 1 = tak, 0 = nie. Kontekst dla interfejsu, np. `{$NET.IF.CONTROL:"eth3"}` = 0 dla portu celowo niepodłączonego. |
 | `{$NET.IF.ERRORS.WARN}` | `2` | Próg błędów pakietów na interfejsie (błędy/s), wejście lub wyjście, jako minimum z 5 minut. Kontekst dla interfejsu. |
@@ -449,9 +517,10 @@ Makra dla wolumenów, pul i interfejsów obsługują kontekst, więc próg dla p
 | `{$QNAP.DRIVE.ENC.USB}` | `^33$` | Wyrażenie regularne ID jednostek QNAP traktowanych jako USB przez *USB Drive Hardware Discovery* (33 = USB w QTS 5.2). |
 | `{$QNAP.WEB.PORT}` | `8080` | Port TCP interfejsu WWW QTS, używany do sprawdzenia usługi i w linku *Open QTS*. |
 | `{$QNAP.WEB.SCHEME}` | `http` | Protokół interfejsu WWW QTS (`http` albo `https`), używany w linku *Open QTS*. |
+| `{$SMART.NVME.USED.WARN}` | `80` | Próg ostrzeżenia o zużyciu dysku NVMe (%, SMART *Percentage Used*). |
 | `{$TEMP.CPU.CRIT}` | `85` | Krytyczna temperatura CPU (°C). |
-| `{$TEMP.DISK.CRIT}` | `60` | Krytyczna temperatura dysku (°C). |
-| `{$TEMP.DISK.WARN}` | `50` | Ostrzegawcza temperatura dysku (°C). |
+| `{$TEMP.DISK.CRIT}` | `60` | Krytyczna temperatura dysku (°C). Kontekst dla slotu, np. `{$TEMP.DISK.CRIT:"HDD5"}`. |
+| `{$TEMP.DISK.WARN}` | `50` | Ostrzegawcza temperatura dysku (°C). Kontekst dla slotu, np. `{$TEMP.DISK.WARN:"HDD5"}`. |
 | `{$TEMP.SYSTEM.CRIT}` | `65` | Krytyczna temperatura systemu (płyty głównej) (°C). |
 | `{$VFS.FREE.MIN.CRIT}` | `10` | Krytycznie mało wolnego miejsca na wolumenie (%). |
 | `{$VFS.FREE.MIN.WARN}` | `20` | Mało wolnego miejsca na wolumenie (%). |
@@ -471,8 +540,9 @@ Makra dla wolumenów, pul i interfejsów obsługują kontekst, więc próg dla p
 * **Physical Drive Discovery**: temperatury, pojemność, kody i statusy SMART, numer seryjny dysków wewnętrznych (HDD/SSD, NVMe na kartach QM2); dyski USB są pomijane (`{$QNAP.DRIVE.ENC.EXCLUDE}`), więc nie mają itemu numeru seryjnego; triggery temperatur z histerezą 5 °C.
 * **External Drive Discovery (USB/eSATA)**: status, rozmiar i wolne miejsce w dokładnych bajtach (tabela wolumenów QTS-MIB, ten sam indeks co starsza tabela – sprawdzone 27.11.2026 z dyskiem USB); nazwy pokazują etykietę wolumenu i port USB, np. `USB drive BACKUP (port 4): Free space`.
 * **USB Drive Hardware Discovery**: numer seryjny i model dysków USB (tabela dysków QTS-MIB), nazwane według portu USB, np. `USB port 4: Serial number`; bez triggerów.
+* **SMART Reallocated Sectors / Error Counters / NVMe Wear Discovery** (zależne od *SMART attributes: Raw data*): realokowane sektory, sektory oczekujące i nieczytelne, błędy nośnika NVMe, ostrzeżenie krytyczne i zużycie dla każdego dysku, nazwane według urządzenia Linux (`/dev/sda: Reallocated sectors`). Liczniki błędów mają krótką nazwę atrybutu: `/dev/sda Pending: Current_Pending_Sector`, `/dev/nvme0n1 Critical warn: Critial Warning`.
 * **Fan Discovery**: prędkość (RPM) i status kontrolera wentylatora.
-* **Storage Pool Discovery**: pojemność, wolne miejsce i zajętość każdej puli pamięci (QTS-MIB), triggery małej ilości wolnego miejsca i prognoza zapełnienia.
+* **Storage Pool Discovery**: pojemność, wolne miejsce i zajętość każdej puli pamięci (QTS-MIB), triggery małej ilości wolnego miejsca, prognoza zapełnienia i *Time until full*.
 * **RAID Group Discovery**: status macierzy (stany QTS zamienione na kody liczbowe), pojemność i postęp odbudowy. *Free space* domyślnie wyłączony (QTS raportuje 0).
 * **Logical Volume Discovery**: wolne miejsce, rozmiar całkowity (dokładne bajty z tabeli wolumenów QTS-MIB `1.3.6.1.4.1.55062.1.10.9.1`; nazwy ze starszej tabeli, ten sam indeks – sprawdzone 25.11.2026 na 17 wolumenach) i zajętość, status wolumenu (*Status is not Ready*), triggery małej ilości wolnego miejsca i prognoza zapełnienia.
 
@@ -485,6 +555,8 @@ Wszystkie nazwy triggerów kończą się na `on {HOST.NAME}` (pominięte poniże
 | Źródło | Trigger | Ważność | `scope` | Open QTS | Uwagi |
 |---|---|---|---|---|---|
 | Template | `Host is unavailable` | Disaster | availability |  |  |
+| Template | `High ICMP ping loss` | Warning | performance |  |  |
+| Template | `High ICMP ping response time` | Warning | performance |  |  |
 | Template | `SMB service is down` | High | availability |  |  |
 | Template | `QTS web interface is down` | Average | availability |  |  |
 | Template | `CPU usage data is not responding (No data)` | Average | availability |  |  |
@@ -501,6 +573,7 @@ Wszystkie nazwy triggerów kończą się na `on {HOST.NAME}` (pominięte poniże
 | Template | `Memory metrics are not responding (No data)` | Average | availability |  |  |
 | Template | `High memory utilization (>{$MEMORY.UTIL.MAX}% for 5m)` | Average | performance | ✓ |  |
 | Template | `No SNMP data collection` | Average | availability |  |  |
+| Template | `SMART attributes are not responding (No data)` | Average | availability |  |  |
 | Ethernet Interface | `{#IFNAME}: Interface speed changed` | Information | performance |  |  |
 | Ethernet Interface | `{#IFNAME}: Interface is down` | High | availability |  |  |
 | Ethernet Interface | `{#IFNAME}: High bandwidth utilization (>{$NET.IF.UTIL.MAX}%)` | Warning | performance |  |  |
@@ -512,20 +585,24 @@ Wszystkie nazwy triggerów kończą się na `on {HOST.NAME}` (pominięte poniże
 | Physical Drive | `{#DRIVESLOT}: Temperature is critical ({ITEM.VALUE1})` | High | health | ✓ |  |
 | Physical Drive | `{#DRIVESLOT}: Temperature is high ({ITEM.VALUE1})` | Warning | health | ✓ |  |
 | Physical Drive | `{#DRIVESLOT}: Temperature sensor is not responding (No data)` | Average | availability |  |  |
+| SMART | `{#SMARTDEV}: Reallocated sector count has increased` | Warning | health | ✓ | manual close |
+| SMART | `{#SMARTDEV}: {#SMARTATTR} is above zero` | High | health | ✓ |  |
+| SMART | `{#SMARTDEV}: NVMe wear is high (>={$SMART.NVME.USED.WARN}%)` | Warning | health | ✓ |  |
 | External Drive | `USB drive {#EXTLABEL} (port N): Connected` | Information | availability |  | nieodkrywany |
 | External Drive | `USB drive {#EXTLABEL} (port N): Status is not Ready` | High | health | ✓ |  |
 | External Drive | `USB drive {#EXTLABEL} (port N): Low free space (<{$EXT.FREE.MIN}%)` | Average | capacity | ✓ |  |
 | Fan | `Fan {#FANID}: Speed is too low or stopped ({ITEM.VALUE1})` | High | health | ✓ |  |
 | Fan | `Fan {#FANID}: Speed sensor is not responding (No data)` | Average | availability |  |  |
 | Fan | `Fan {#FANID}: System reports failure` | High | health | ✓ |  |
-| Storage Pool | `Pool {#POOLID}: Will be full in less than {$POOL.FULL.DAYS.WARN:"{#POOLID}"} days` | Warning | capacity | ✓ |  |
+| Storage Pool | `Pool {#POOLID}: Will be full in less than {$POOL.FULL.DAYS.WARN:"{#POOLID}"} days` | Warning | capacity | ✓ | manual close |
 | Storage Pool | `Pool {#POOLID}: Critically low free space` | High | capacity | ✓ |  |
 | Storage Pool | `Pool {#POOLID}: Low free space` | Warning | capacity | ✓ |  |
 | RAID Group | `RAID {#RAIDID}: Maintenance or synchronization in progress` | Warning | health | ✓ |  |
 | RAID Group | `RAID {#RAIDID}: Status is critical (Degraded/Failed)` | High | health | ✓ |  |
 | RAID Group | `RAID {#RAIDID}: Status is not responding (No data)` | Average | availability |  |  |
-| Logical Volume | `{volume}: Will be full in less than {$VFS.FULL.DAYS.WARN:"{#VOLUMENAME}"} days` | Warning | capacity | ✓ |  |
+| Logical Volume | `{volume}: Will be full in less than {$VFS.FULL.DAYS.WARN:"{#VOLUMENAME}"} days` | Warning | capacity | ✓ | manual close |
 | Logical Volume | `{volume}: Status is not Ready` | High | health | ✓ |  |
+| Logical Volume | `{volume}: Status is not responding (No data)` | Average | availability |  |  |
 | Logical Volume | `{volume}: Critically low free space` | High | capacity | ✓ |  |
 | Logical Volume | `{volume}: Low free space` | Warning | capacity | ✓ |  |
 | Disk Performance | `{volume}: High I/O latency (>{$VOL.LATENCY.WARN:"{#VOLNAME}"} ms for 15m)` | Warning | performance | ✓ |  |
@@ -536,9 +613,9 @@ Wszystkie nazwy triggerów kończą się na `on {HOST.NAME}` (pominięte poniże
 
 Wbudowany, wielostronicowy dashboard (pokaz slajdów można włączyć ręcznie):
 * **System Overview:** model, czas pracy, firmware, dostępność Ping/SNMP; wskaźniki CPU, temperatury CPU i systemu, pamięci; rząd stanu pamięci masowej (SMART dysków, grupy RAID, zajętość pul); *Active Alerts* i *QTS events (SNMP traps)* z tagiem `qts_module`.
-* **Storage: Physical:** statusy SMART na kafelkach Honeycomb (wszystkie dyski, także M.2 na kartach QM2), wykres temperatur dysków z liniami progów, najgorętsze dyski.
-* **Storage: Logical:** status grup RAID i zajętość wolumenów i pul, wolne miejsce każdej puli i każdego wolumenu, wykresy IOPS i opóźnienia.
-* **Network & Services:** status interfejsów, lustrzany wykres ruchu (przychodzący nad zerem, wychodzący pod zerem), *Interface Health* (prędkość i błędy każdego portu; żółty przy każdym błędzie, czerwony od 2 błędów/s), dostępność SMB i WWW QTS.
+* **Storage: Physical:** statusy SMART na kafelkach Honeycomb (wszystkie dyski, także M.2 na kartach QM2), wykres temperatur dysków z liniami progów, najgorętsze dyski; realokowane sektory, liczniki błędów SMART i zużycie NVMe dla każdego urządzenia `/dev`.
+* **Storage: Logical:** status grup RAID i zajętość wolumenów i pul, wolne miejsce każdej puli i każdego wolumenu, wykresy IOPS i opóźnienia, czas do zapełnienia każdej puli i każdego wolumenu.
+* **Network & Services:** status interfejsów, lustrzany wykres ruchu (przychodzący nad zerem, wychodzący pod zerem), *Interface Health* (prędkość i błędy każdego portu; żółty przy każdym błędzie, czerwony od 2 błędów/s), dostępność SMB i WWW QTS, wykres czasu odpowiedzi pingu i strata pakietów.
 * **Hardware Health:** temperatura CPU i systemu w czasie, obciążenie rdzeni, status i prędkość wentylatorów.
 
 ---
@@ -570,16 +647,23 @@ Wbudowany, wielostronicowy dashboard (pokaz slajdów można włączyć ręcznie)
 | *Storage Pool Discovery* nic nie wykrywa albo itemy są *Not supported* | Dotąd niespotykane: tabela pul QTS-MIB odpowiada na TVS-473e (QTS 5.2, 24.11.2026) i TS-251 (27.11.2026). Starsza wersja QTS może jej nie mieć | Sprawdź `snmpwalk -v2c -c '<COMMUNITY>' <IP-NAS> 1.3.6.1.4.1.55062.1.10.7.1.2` – musi pokazać pule. Jeśli nie, wyłącz regułę na tym hoście |
 | Wolne miejsce puli różni się od wolnego miejsca wolumenu | Pula obejmuje wolumeny, migawki i rezerwę – to dwa różne pomiary | Normalne |
 | Kolory dashboardu nie uwzględniają progu zmienionego na hoście (np. `{$TEMP.CPU.CRIT}`) | Progi w widgetach dashboardu są liczbami, nie makrami | Popraw też progi widgetów w dashboardzie szablonu |
-| *Will be full in less than N days* nie zgłasza się zaraz po podłączeniu albo zgłasza się po jednorazowym dużym kopiowaniu | `timeleft()` ekstrapoluje trend wolnego miejsca z ostatnich 7 dni | Normalne; zamyka się sam, gdy prognoza przekroczy dwukrotność progu |
+| *Will be full in less than N days* nie zgłasza się zaraz po podłączeniu albo zgłasza się po jednorazowym dużym kopiowaniu | `timeleft()` ekstrapoluje trend wolnego miejsca z ostatnich 7 dni | Normalne; zamyka się sam, gdy prognoza przekroczy dwukrotność progu, co po jednorazowym kopiowaniu albo porządkach może potrwać do 7 dni (stare wartości muszą wypaść z 7-dniowego okna); po porządkach możesz go zamknąć ręcznie. *Time until full* pokazuje aktualną prognozę |
 | *Open QTS* otwiera zły adres | Link używa `{HOST.CONN}` (adres interfejsu SNMP hosta), `{$QNAP.WEB.SCHEME}` i `{$QNAP.WEB.PORT}` | Ustaw oba makra na hoście; interfejs SNMP musi mieć adres, pod którym QTS jest osiągalny z przeglądarki |
 | *Status is not Ready* zgłasza się przy krótkiej operacji (np. sprawdzanie wolumenu) | Zaobserwowano tylko `Ready` (17 wolumenów, 26.11.2026); innych tekstów statusu QTS nie znamy, więc każdy inny tekst otwiera problem | Jeśli to oczekiwane, zamknij ręcznie; zgłoś tekst statusu, żeby go obsłużyć |
 | *Memory: Available* ma stan *Not supported* albo pokazuje złą wartość | Dotąd niespotykane: indeks 11 w `hrStorage` to *Available memory* na TVS-473e (QTS 5.2, 26.11.2026) i TS-251 (27.11.2026). Inna wersja QTS lub inny model może nie mieć tego wpisu albo mieć go pod innym indeksem | Sprawdź `snmpget -v2c -c '<COMMUNITY>' <IP-NAS> 1.3.6.1.2.1.25.2.3.1.3.11` – odpowiedź musi brzmieć `"Available memory"`. Jeśli nie, wyłącz na tym hoście *Memory: Available*, *Memory utilization* i *High memory utilization* |
 | *Physical Drive Discovery* pokazuje *item prototype with the same key already exists*, gdy podłączony jest dysk USB | 3.x: dysk USB pojawia się w tabeli dysków QTS bez etykiety slotu | Naprawione w 4.0.0 filtrem `{$QNAP.DRIVE.ENC.EXCLUDE}` (`^33$`, jednostka USB w QTS 5.2). Jeśli jednostka USB ma inne ID (QTS-MIB `1.3.6.1.4.1.55062.1.10.34`), zmień makro na hoście |
 | Dyski na karcie QM2 mają nazwy `HDD5`, `HDD6`; SSD włożony do wewnętrznego gniazda M.2 może przesunąć etykiety | Etykiety slotów pochodzą ze starszej tabeli slotów NAS-MIB, łączonej z tabelą dysków po indeksie | Po każdej zmianie dysków porównaj *Serial number* z QTS (*Pamięć masowa i migawki → Dyski/VJBOD*) |
-| Po odłączeniu dysku USB jego itemy mają stan *Not supported* (*No Such Instance currently exists at this OID*) | Wolumen znika z tabel SNMP; zaobserwowane 27.11.2026 | Oczekiwane. Po najbliższym przebiegu *External Drive Discovery* (do 1h) itemy dostają oznaczenie nieodkrytych i zostają przez 365 dni (`lifetime: 365d`, bez wyłączania), więc historia zostaje. Po ponownym podłączeniu tego samego dysku do tego samego portu (27.11.2026) QTS nadał mu ten sam indeks SNMP i te same itemy zbierały dalej, z ciągłą historią; inny dysk lub port może dostać inny indeks i nowe itemy |
+| Po odłączeniu dysku USB jego itemy mają stan *Not supported* (*No Such Instance currently exists at this OID*) | Wolumen znika z tabel SNMP; zaobserwowane 27.11.2026 | Oczekiwane. Po najbliższym przebiegu *External Drive Discovery* (do 1h) itemy dostają oznaczenie nieodkrytych i zostają przez 365 dni (`lifetime: 365d`, bez wyłączania), więc historia zostaje. Po ponownym podłączeniu tego samego dysku – do tego samego portu (27.11.2026) i do innego portu (przedni port 1 i z powrotem tylny port 4, 29.11.2026) – QTS nadał mu ten sam indeks SNMP: te same itemy (te same ID) zbierały dalej, z ciągłą historią, a Zabbix tylko zmienił w nich nazwę portu. Przy kilku dyskach USB naraz indeks może być inny; nie sprawdzano |
 | Nazwa dysku USB pokazuje `()` albo pustą etykietę | Wolumen nie ma etykiety (QTS-MIB kolumna 8) albo nazwa QTS nie ma części `Drive: '…'` | Kosmetyczne; klucze itemów używają indeksu SNMP |
-| Etykieta *USB port N* nie odpowiada fizycznemu portowi | Numer portu to kolumna slotu tabeli dysków QTS-MIB; sprawdzono tylko slot 4 = port USB 4 (27.11.2026) | Porównaj z QTS *Urządzenia zewnętrzne*; dysk i tak rozpoznasz po numerze seryjnym |
+| Etykieta *USB port N* nie odpowiada fizycznemu portowi | Numer portu to kolumna slotu tabeli dysków QTS-MIB; sprawdzone na TVS-473e: slot 1 = przedni port USB, slot 4 = tylny port USB (27.11.2026 i 29.11.2026); ten sam pendrive miał w obu portach ten sam numer seryjny | Pozostałych portów nie sprawdzano – porównaj z QTS *Urządzenia zewnętrzne*; dysk i tak rozpoznasz po numerze seryjnym |
 | *High I/O latency* odpala się na obciążonym wolumenie | Domyślne 50 ms pochodzi z jednego tygodnia na jednym NAS-ie; scrubbing RAID albo długa kopia może trzymać opóźnienie HDD wyżej | Podnieś na hoście `{$VOL.LATENCY.WARN:"[Volume X, Pool N]"}` dla tego wolumenu |
+| Itemy SMART mają nazwy `/dev/sda`, `/dev/sdb`… zamiast slotów | Tabela SMART QTS-MIB podaje tylko nazwę urządzenia Linux; kolejność nie odpowiada slotom (testowy NAS 28.11.2026: `sdc` = HDD1, `sdd` = HDD2, `sda` = HDD3, `sdb` = HDD4) i może się zmienić po wymianie dysku | Ustal mapowanie raz, porównując *Power-On_Hours* albo *Temperature* z QTS *Pamięć masowa i migawki → Dyski → Informacje SMART*, i ponownie po każdej wymianie dysku |
+| Wiele surowych wartości SMART Seagate jest ogromnych (np. *Command_Timeout* 4295032834, *Seek_Error_Rate* w miliardach) | Seagate pakuje kilka liczników w jedną wartość surową | Szablon ich nie używa – wykrywa tylko sektory realokowane, oczekujące i nieczytelne oraz liczniki błędów NVMe |
+| Na innym dysku albo innej wersji QTS brakuje atrybutu SMART | Nazwy atrybutów różnią się między producentami i wersjami QTS (QTS 5.2 używa *Retired_Block_Count* i literówki *Critial Warning*) | Filtry przyjmują też *Reallocated_Sector_Ct*, *Offline_Uncorrectable* i *Critical Warning*; nazwy na swoim NAS-ie sprawdzisz w *SMART attributes: Raw data* (Test) |
+| *Status is not responding (No data)* wolumenu potrzebuje 2 godzin | Item statusu wolumenu odrzuca niezmienione wartości z heartbeatem 1h; krótsze okno dawałoby fałszywe problemy | Oczekiwane |
+| Kafelek *NVMe wear* na dashboardzie nie zmienia koloru po zmianie `{$SMART.NVME.USED.WARN}` | Progi widgetu są wpisane jako stałe liczby (70/80), niepowiązane z makrem | Po zmianie makra zmień też progi kafelka w *Storage: Physical* |
+| Kafelek *Time until full* nie zmienia kolorów po zmianie `{$POOL.FULL.DAYS.WARN}` / `{$VFS.FULL.DAYS.WARN}` | Progi widgetu są wpisane jako stałe liczby w sekundach (2592000 = 30 dni, 5184000 = 60 dni) | Po zmianie makr zmień też progi kafelka w *Storage: Logical* |
+| *Time until full* pokazuje `Not decreasing (-1s)` | Zabbix przy zmapowanej wartości zawsze dopisuje surową wartość z jednostką; jednostka `s` jest potrzebna do formatu `1M 4d 11h` | Kosmetyka, oczekiwane (sprawdzone 29.11.2026 w *Latest data*, *Problems* i kafelku) |
 
 ---
 

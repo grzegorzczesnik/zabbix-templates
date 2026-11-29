@@ -4,6 +4,39 @@
 
 ## 🇬🇧 English Version
 
+### v4.2.0 – 2026-11-28
+
+**Zabbix Version:** 8.0
+
+Minor release. Nothing from 4.1.0 is renamed or removed; import over 4.1.0 only adds elements and keeps history.
+
+#### ✨ Added
+
+- **SMART attributes: Raw data** (`qnap.smart.walk`) – SNMP `walk[]` of the QTS-MIB SMART table `1.3.6.1.4.1.55062.1.10.3.1` (columns 2 device, 3 attribute name, 8 raw value), every 1h, history 1d; preprocessing *SNMP walk to JSON* and JavaScript that renames the fields to `dev`, `attr`, `raw`. Verified 2026-11-28: 124 attributes of 4 HDD, 2 NVMe and a USB stick.
+- Three dependent discovery rules on this item (LLD macros `{#SMARTDEV}` = `$.dev`, `{#SMARTATTR}` = `$.attr`, `{#SMARTSHORT}` = `$.short` – a short attribute name added by the JavaScript step (`Pending`, `Uncorrectable`, `Offline uncorr.`, `Media errors`, `Critical warn`; the full name for other attributes); dependent item prototypes select the value with JSONPath `$[?(@.dev == '{#SMARTDEV}' && @.attr == '{#SMARTATTR}')].raw.first()`, discard unchanged 1d, history 90d):
+  - **SMART Reallocated Sectors Discovery** (`Retired_Block_Count`, `Reallocated_Sector_Ct`) – `{#SMARTDEV}: Reallocated sectors`; trigger *Reallocated sector count has increased* (Warning, `last(#1)>last(#2)`, no recovery, manual close);
+  - **SMART Error Counters Discovery** (`Current_Pending_Sector`, `Uncorrectable_Sector_Count`, `Offline_Uncorrectable`, `Media and Data Integrity Errors`, `Critial Warning`, `Critical Warning`) – `{#SMARTDEV} {#SMARTSHORT}: {#SMARTATTR}`, e.g. `/dev/sda Pending: Current_Pending_Sector`; trigger *{#SMARTATTR} is above zero* (High);
+  - **SMART NVMe Wear Discovery** (`Percentage Used`) – `{#SMARTDEV}: Percentage used`; trigger *NVMe wear is high (>={$SMART.NVME.USED.WARN}%)* (Warning).
+  - 18 items on the test NAS (2026-11-28); `/dev/sda` (HDD3) shows 8 reallocated sectors, all error counters 0, NVMe wear 5 %.
+- Macro `{$SMART.NVME.USED.WARN}` (80).
+- Trigger prototype **{volume}: Status is not responding (No data)** in *Logical Volume Discovery* (Average, `nodata(…qnap.volume.status…,2h)`, depends on *Host is unavailable* and *No SNMP data collection*, manual close); 17 triggers on the test NAS.
+- Trigger **SMART attributes are not responding (No data)** on *SMART attributes: Raw data* (Average, `nodata(…qnap.smart.walk,2h)=1 or length(last(…qnap.smart.walk))<=2` – no value for 2 hours or an empty list; depends on *Host is unavailable* and *No SNMP data collection*, manual close).
+- Items **ICMP loss** (`icmppingloss`, %) and **ICMP response time** (`icmppingsec`, s), every 1m; triggers *High ICMP ping loss* (`min(5m) > {$ICMP_LOSS_WARN}` and `< 100`) and *High ICMP ping response time* (`avg(5m) > {$ICMP_RESPONSE_TIME_WARN}`), Warning, both depend on *Host is unavailable*. Macros `{$ICMP_LOSS_WARN}` (20) and `{$ICMP_RESPONSE_TIME_WARN}` (0.15).
+- Calculated item prototypes **Pool {#POOLID}: Time until full** (`qnap.pool.timeleft[{#SNMPINDEX}]`) and **{volume}: Time until full** (`qnap.volume.timeleft[{#SNMPINDEX}]`): `timeleft(…free…,7d,0)`, every 30m, units `s`; preprocessing *In range* 0–315360000 s with `-1` on fail; value map **QNAP Time Until Full** (`-1` = *Not decreasing*).
+
+#### 🔧 Changed
+
+- *Will be full in less than N days* (pool and volume) use the *Time until full* items instead of `timeleft()` in the expression; same thresholds and recovery (problem below N days, closes above 2×N days or when *Not decreasing*). *Operational data* = `Time until full: {ITEM.LASTVALUE1}, Free: {ITEM.LASTVALUE3}`; *Allow manual close* enabled.
+- Drive temperature triggers, their recovery expressions, descriptions and the *Temperature* item description use `{$TEMP.DISK.WARN:"{#DRIVESLOT}"}` and `{$TEMP.DISK.CRIT:"{#DRIVESLOT}"}`; macro descriptions mention the context. Without host macros with context nothing changes (50/60 °C).
+
+#### 📊 Dashboard
+
+- *Storage: Physical*: honeycombs *Reallocated sectors* (`/dev/*: Reallocated sectors`, green 0, yellow from 1), *SMART error counters* (five item patterns, labels such as `sda Pending` or `nvme0n1 Critical warn` with label size 18 and value size 40 so full names fit, green 0, red from 1) and *NVMe wear* (`/dev/nvme*: Percentage used`, yellow from 70, red from 80), one row under *HDD Temperatures*.
+- *Network & Services*: graph *ICMP response time* (min/avg/max in the legend) and item tile *ICMP loss* with sparkline (yellow from 1 %, red from 20 %).
+- *Storage: Logical*: honeycomb *Time until full* (`*: Time until full`, full width under *IOPS*/*Latency*; red under 30 days, yellow 30–60 days, green above 60 days or *Not decreasing*).
+
+---
+
 ### v4.1.0 – 2026-11-27
 
 **Zabbix Version:** 8.0
@@ -202,6 +235,39 @@ Version 2.0.0 is a major overhaul of the alerting logic and polling performance.
 ---
 
 ## 🇵🇱 Polska Wersja
+
+### v4.2.0 – 28.11.2026
+
+**Wersja Zabbix:** 8.0
+
+Wydanie pomocnicze. Nic z 4.1.0 nie zmienia nazwy ani nie jest usuwane; import na 4.1.0 tylko dodaje elementy i zachowuje historię.
+
+#### ✨ Dodano
+
+- **SMART attributes: Raw data** (`qnap.smart.walk`) – SNMP `walk[]` tabeli SMART QTS-MIB `1.3.6.1.4.1.55062.1.10.3.1` (kolumny 2 urządzenie, 3 nazwa atrybutu, 8 wartość surowa), co 1h, historia 1d; preprocessing *SNMP walk to JSON* i JavaScript zmieniający nazwy pól na `dev`, `attr`, `raw`. Sprawdzone 28.11.2026: 124 atrybuty 4 dysków HDD, 2 NVMe i pendrive'a.
+- Trzy zależne reguły odkrywania na tym itemie (makra LLD `{#SMARTDEV}` = `$.dev`, `{#SMARTATTR}` = `$.attr`, `{#SMARTSHORT}` = `$.short` – krótka nazwa atrybutu dodawana w kroku JavaScript (`Pending`, `Uncorrectable`, `Offline uncorr.`, `Media errors`, `Critical warn`; dla innych atrybutów pełna nazwa); zależne prototypy itemów wybierają wartość JSONPath `$[?(@.dev == '{#SMARTDEV}' && @.attr == '{#SMARTATTR}')].raw.first()`, discard unchanged 1d, historia 90d):
+  - **SMART Reallocated Sectors Discovery** (`Retired_Block_Count`, `Reallocated_Sector_Ct`) – `{#SMARTDEV}: Reallocated sectors`; trigger *Reallocated sector count has increased* (Warning, `last(#1)>last(#2)`, bez odzyskania, zamykany ręcznie);
+  - **SMART Error Counters Discovery** (`Current_Pending_Sector`, `Uncorrectable_Sector_Count`, `Offline_Uncorrectable`, `Media and Data Integrity Errors`, `Critial Warning`, `Critical Warning`) – `{#SMARTDEV} {#SMARTSHORT}: {#SMARTATTR}`, np. `/dev/sda Pending: Current_Pending_Sector`; trigger *{#SMARTATTR} is above zero* (High);
+  - **SMART NVMe Wear Discovery** (`Percentage Used`) – `{#SMARTDEV}: Percentage used`; trigger *NVMe wear is high (>={$SMART.NVME.USED.WARN}%)* (Warning).
+  - 18 itemów na testowym NAS-ie (28.11.2026); `/dev/sda` (HDD3) ma 8 realokowanych sektorów, wszystkie liczniki błędów 0, zużycie NVMe 5 %.
+- Makro `{$SMART.NVME.USED.WARN}` (80).
+- Prototyp triggera **{wolumen}: Status is not responding (No data)** w *Logical Volume Discovery* (Average, `nodata(…qnap.volume.status…,2h)`, zależy od *Host is unavailable* i *No SNMP data collection*, zamykany ręcznie); 17 triggerów na testowym NAS-ie.
+- Trigger **SMART attributes are not responding (No data)** na *SMART attributes: Raw data* (Average, `nodata(…qnap.smart.walk,2h)=1 or length(last(…qnap.smart.walk))<=2` – brak wartości przez 2 godziny albo pusta lista; zależy od *Host is unavailable* i *No SNMP data collection*, zamykany ręcznie).
+- Itemy **ICMP loss** (`icmppingloss`, %) i **ICMP response time** (`icmppingsec`, s), co 1m; triggery *High ICMP ping loss* (`min(5m) > {$ICMP_LOSS_WARN}` i `< 100`) oraz *High ICMP ping response time* (`avg(5m) > {$ICMP_RESPONSE_TIME_WARN}`), Warning, oba zależą od *Host is unavailable*. Makra `{$ICMP_LOSS_WARN}` (20) i `{$ICMP_RESPONSE_TIME_WARN}` (0.15).
+- Prototypy itemów obliczanych **Pool {#POOLID}: Time until full** (`qnap.pool.timeleft[{#SNMPINDEX}]`) i **{wolumen}: Time until full** (`qnap.volume.timeleft[{#SNMPINDEX}]`): `timeleft(…free…,7d,0)`, co 30 min, jednostka `s`; preprocessing *In range* 0–315360000 s z `-1` przy błędzie; mapa wartości **QNAP Time Until Full** (`-1` = *Not decreasing*).
+
+#### 🔧 Zmieniono
+
+- *Will be full in less than N days* (pula i wolumen) korzystają z itemów *Time until full* zamiast `timeleft()` w wyrażeniu; te same progi i zamykanie (problem poniżej N dni, zamknięcie powyżej 2×N dni albo przy *Not decreasing*). *Operational data* = `Time until full: {ITEM.LASTVALUE1}, Free: {ITEM.LASTVALUE3}`; włączone *Allow manual close*.
+- Triggery temperatury dysków, ich wyrażenia odzyskania, opisy i opis itemu *Temperature* używają `{$TEMP.DISK.WARN:"{#DRIVESLOT}"}` i `{$TEMP.DISK.CRIT:"{#DRIVESLOT}"}`; opisy makr wspominają kontekst. Bez makr hosta z kontekstem nic się nie zmienia (50/60 °C).
+
+#### 📊 Dashboard
+
+- *Storage: Physical*: kafelki *Reallocated sectors* (`/dev/*: Reallocated sectors`, zielone 0, żółte od 1), *SMART error counters* (pięć wzorców itemów, etykiety np. `sda Pending` albo `nvme0n1 Critical warn`, rozmiar etykiety 18 i wartości 40, żeby pełne nazwy się mieściły, zielone 0, czerwone od 1) i *NVMe wear* (`/dev/nvme*: Percentage used`, żółte od 70, czerwone od 80), jeden rząd pod *HDD Temperatures*.
+- *Network & Services*: wykres *ICMP response time* (min/avg/max w legendzie) i kafelek *ICMP loss* z małym wykresem (żółty od 1 %, czerwony od 20 %).
+- *Storage: Logical*: kafelek *Time until full* (`*: Time until full`, na całą szerokość pod *IOPS*/*Latency*; czerwone poniżej 30 dni, żółte 30–60 dni, zielone powyżej 60 dni albo *Not decreasing*).
+
+---
 
 ### v4.1.0 – 27.11.2026
 
