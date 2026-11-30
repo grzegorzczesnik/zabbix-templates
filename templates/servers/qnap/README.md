@@ -2,11 +2,22 @@
 
 An optimized, native SNMP template for QNAP NAS devices (tested on TVS-473e and TS-251). Designed for production environments: SNMP polling of system health, storage and network, SNMP traps for QTS events, advanced JavaScript preprocessing, context macros and dependency trees to prevent alert fatigue.
 
-**Template version:** 4.2.0 (Release)  
+**Template version:** 4.3.0 (Release)  
 **Requires:** Zabbix 8.0+  
 **Author:** Grzegorz Cześnik (grzegorz@net59.pl)
 
 ---
+
+## ✅ What's New in Version 4.3.0 (vs 4.2.0)
+
+No item key, trigger name or tag of 4.2.0 changed; import over 4.2.0 only adds elements. Verified on TVS-473e and TS-251 (QTS 5.2) on 2026-11-29/30.
+* **USB drive alarm:** *USB drives changed* (Warning) – one problem for every change of the connected USB drives: connected, removed, moved to another port or swapped. The event name shows the drives after the change, e.g. `USB drives changed on QNAP TVS-473e: now 1 drive: port 1: Kingston DataTraveler 2.0 (C8600088614DEF606A15A200)` or `… now 0 drives`. Each change is a separate problem, closed manually (like the QTS traps).
+  * new items *USB drives: Raw data* (`walk[]` of the QTS drive tables every 2 minutes, only USB drives kept), *USB drives: Connected count* and *USB drives: List*;
+  * the alarm comes within about 2–3 minutes; QTS Information traps are not used for this on purpose (QuLog has thousands of Information entries);
+  * only mass storage devices are seen (stick, USB disk) – not a keyboard, USB network card or UPS.
+* **Faster USB discovery:** *External Drive Discovery (USB/eSATA)* and *USB Drive Hardware Discovery* every 15 minutes (was 1 hour).
+* **Two more SMART error counters (HDD):** *Reported_Uncorrect_Error* (SMART 187, short name `Reported unc.`) and *End-to-End_Error* (184, `End-to-End`) in *SMART Error Counters Discovery*, High when above zero. Checked before adding: all raw values on both NAS are small counters (0), not packed Seagate values (2026-11-29).
+* **Dashboard:** new page *Storage: SMART* right after *Storage: Physical*, with two tables (*Top items*, one row per item, sorted by name): *SMART error counters* (all error counters of all drives, red from 1) and *Reallocated sectors and NVMe wear* (yellow from 1 reallocated sector; NVMe yellow from 70 %, red from 80 %). They replace the three honeycombs *Reallocated sectors*, *SMART error counters* and *NVMe wear* on *Storage: Physical*, which were hard to read with 19 drive/counter pairs.
 
 ## ✅ What's New in Version 4.2.0 (vs 4.1.0)
 
@@ -57,6 +68,13 @@ Versions 3.1.0–3.4.0 were internal work versions and were not published; 4.0.0
 Full list: [CHANGELOG.md](CHANGELOG.md).
 
 ---
+
+## ⬆️ Upgrade notes (4.2.0 → 4.3.0)
+
+* **Import over 4.2.0** with *Create new* and *Update existing*; nothing is renamed or removed from items and triggers, history is kept. On the template dashboard, mark *Template dashboards* in *Update existing* to get the new *Storage: SMART* page; the three SMART honeycombs disappear from *Storage: Physical*.
+* **No USB problem right after the import:** *USB drives changed* compares the two last values of *USB drives: List*, so it fires only at the first real change. If a USB drive is connected during the import, nothing happens until it is removed.
+* **USB drives changed is Warning for every change** – connected and removed have the same severity. If your action sends all Warning problems, decide whether you want e-mails about USB sticks; filter on the trigger name or on the tag `scope: audit`.
+* **New SMART 187/184 items** may raise *… is above zero* (High) right after the first poll if a drive already has such errors. Check *Storage: SMART* after the import.
 
 ## ⬆️ Upgrade notes (4.1.0 → 4.2.0)
 
@@ -198,9 +216,9 @@ Volume, pool and interface macros support context, so you can set thresholds for
 * **CPU Core Discovery**: Utilization per CPU core.
 * **Disk Performance Discovery**: IOPS and latency per logical volume; *High I/O latency* trigger (`{$VOL.LATENCY.WARN}`, 15 minutes).
 * **Physical Drive Discovery**: Temperatures, capacity, SMART codes and status, serial number for internal drives (HDD/SSD, NVMe on QM2 cards); USB drives are skipped (`{$QNAP.DRIVE.ENC.EXCLUDE}`), so they have no serial number item; temperature triggers with 5 °C hysteresis.
-* **External Drive Discovery (USB/eSATA)**: Status, total size and free space in exact bytes (QTS-MIB volume table, same index as the legacy table – verified 2026-11-27 with a USB drive); names show the volume label and the USB port, e.g. `USB drive BACKUP (port 4): Free space`.
-* **USB Drive Hardware Discovery**: serial number and model of USB drives (QTS-MIB drive table), named by USB port, e.g. `USB port 4: Serial number`; no triggers.
-* **SMART Reallocated Sectors / Error Counters / NVMe Wear Discovery** (dependent on *SMART attributes: Raw data*): reallocated sectors, pending and uncorrectable sectors, NVMe media errors, critical warning and wear per drive, named by Linux device (`/dev/sda: Reallocated sectors`). Error counters carry a short attribute name: `/dev/sda Pending: Current_Pending_Sector`, `/dev/nvme0n1 Critical warn: Critial Warning`.
+* **External Drive Discovery (USB/eSATA)**: Status, total size and free space in exact bytes (QTS-MIB volume table, same index as the legacy table – verified 2026-11-27 with a USB drive); names show the volume label and the USB port, e.g. `USB drive BACKUP (port 4): Free space`. Every 15 minutes.
+* **USB Drive Hardware Discovery**: serial number and model of USB drives (QTS-MIB drive table), named by USB port, e.g. `USB port 4: Serial number`; no triggers (the USB alarm is *USB drives changed*). Every 15 minutes.
+* **SMART Reallocated Sectors / Error Counters / NVMe Wear Discovery** (dependent on *SMART attributes: Raw data*): reallocated sectors, pending and uncorrectable sectors, reported uncorrectable (187) and end-to-end (184) errors, NVMe media errors, critical warning and wear per drive, named by Linux device (`/dev/sda: Reallocated sectors`). Error counters carry a short attribute name: `/dev/sda Pending: Current_Pending_Sector`, `/dev/nvme0n1 Critical warn: Critial Warning`.
 * **Fan Discovery**: RPM and fan controller status.
 * **Storage Pool Discovery**: Total capacity, free space and utilization per storage pool (QTS-MIB), low free space triggers, fill-up forecast and *Time until full*.
 * **RAID Group Discovery**: Array status (QTS states mapped to numeric codes), capacity and rebuild progress. *Free space* is disabled by default (QTS reports 0).
@@ -234,6 +252,7 @@ All trigger names end with `on {HOST.NAME}` (omitted below). `{volume}` stands f
 | Template | `High memory utilization (>{$MEMORY.UTIL.MAX}% for 5m)` | Average | performance | ✓ |  |
 | Template | `No SNMP data collection` | Average | availability |  |  |
 | Template | `SMART attributes are not responding (No data)` | Average | availability |  |  |
+| Template | `USB drives changed` | Warning | audit | ✓ | one problem per change, manual close |
 | Ethernet Interface | `{#IFNAME}: Interface speed changed` | Information | performance |  |  |
 | Ethernet Interface | `{#IFNAME}: Interface is down` | High | availability |  |  |
 | Ethernet Interface | `{#IFNAME}: High bandwidth utilization (>{$NET.IF.UTIL.MAX}%)` | Warning | performance |  |  |
@@ -273,7 +292,8 @@ All trigger names end with `on {HOST.NAME}` (omitted below). `{volume}` stands f
 
 Built-in multi-page dashboard (slideshow can be started manually):
 * **System Overview:** model, uptime, firmware, Ping/SNMP availability; gauges for CPU, CPU and system temperature, memory; storage health row (drive SMART, RAID groups, pool utilization); *Active Alerts* and *QTS events (SNMP traps)* with the `qts_module` tag.
-* **Storage: Physical:** SMART status honeycomb (all drives, including M.2 on QM2 cards), drive temperature graph with trigger lines, hottest drives; reallocated sectors, SMART error counters and NVMe wear per `/dev` device.
+* **Storage: Physical:** SMART status honeycomb (all drives, including M.2 on QM2 cards), drive temperature graph with trigger lines, hottest drives.
+* **Storage: SMART:** two tables, one row per `/dev` device and attribute: *SMART error counters* (red from 1) and *Reallocated sectors and NVMe wear* (yellow from 1 reallocated sector; NVMe yellow from 70 %, red from 80 %).
 * **Storage: Logical:** RAID group status and space utilization of volumes and pools, free space per pool and per volume, IOPS and latency graphs, time until full per pool and per volume.
 * **Network & Services:** interface status, mirrored traffic graph (in above, out below zero), *Interface Health* (speed and errors per port; yellow on any error, red from 2 errors/s), SMB and QTS web availability, ping response time graph and packet loss.
 * **Hardware Health:** CPU and system temperature over time, per-core utilization, fan status and speed.
@@ -313,15 +333,20 @@ Built-in multi-page dashboard (slideshow can be started manually):
 | *Memory: Available* is *Not supported* or shows a wrong value | Not seen so far: index 11 of `hrStorage` is *Available memory* on TVS-473e (QTS 5.2, 2026-11-26) and TS-251 (2026-11-27). Another QTS version or model may have no such entry or have it at another index | Check with `snmpget -v2c -c '<COMMUNITY>' <NAS-IP> 1.3.6.1.2.1.25.2.3.1.3.11` – the answer must be `"Available memory"`. If not, disable *Memory: Available*, *Memory utilization* and *High memory utilization* on that host |
 | *Physical Drive Discovery* shows *item prototype with the same key already exists* while a USB drive is connected | 3.x: a USB drive appears in the QTS drive table without a slot label | Fixed in 4.0.0 by the filter `{$QNAP.DRIVE.ENC.EXCLUDE}` (`^33$`, USB enclosure on QTS 5.2). If your USB enclosure has another ID (QTS-MIB `1.3.6.1.4.1.55062.1.10.34`), change the macro on the host |
 | Drives on a QM2 card are named `HDD5`, `HDD6`; an SSD added to an internal M.2 slot may shift the labels | Slot labels come from the legacy NAS-MIB slot table, joined to the drive table by index | Compare *Serial number* with QTS (*Storage & Snapshots → Disks/VJBOD*) after every drive change |
-| After a USB drive is ejected its items show *Not supported* (*No Such Instance currently exists at this OID*) | The volume is gone from the SNMP tables; observed 2026-11-27 | Expected. After the next *External Drive Discovery* run (up to 1h) the items are marked as not discovered and kept for 365 days (`lifetime: 365d`, never disabled), so history stays. When the same drive was plugged in again – into the same port (2026-11-27) and into another port (front port 1 and back to rear port 4, 2026-11-29) – QTS gave it the same SNMP index: the same items (same item IDs) resumed with continuous history and Zabbix only renamed them to the new port. With several USB drives connected at once the index may differ; not tested |
+| After a USB drive is ejected its items show *Not supported* (*No Such Instance currently exists at this OID*) | The volume is gone from the SNMP tables; observed 2026-11-27 | Expected. After the next *External Drive Discovery* run (up to 15 minutes) the items are marked as not discovered and kept for 365 days (`lifetime: 365d`, never disabled), so history stays; until then they stay on the *Not supported* list (5 items of one stick on TVS-473e, 2026-11-30). When the same drive was plugged in again – into the same port (2026-11-27) and into another port (front port 1 and back to rear port 4, 2026-11-29) – QTS gave it the same SNMP index: the same items (same item IDs) resumed with continuous history and Zabbix only renamed them to the new port. With several USB drives connected at once the index may differ; not tested |
 | USB drive name shows `()` or an empty label | The volume has no label (QTS-MIB column 8) or the QTS name has no `Drive: '…'` part | Cosmetic; item keys use the SNMP index |
-| *USB port N* label is not the physical port | The port number is the slot column of the QTS-MIB drive table; verified on TVS-473e: slot 1 = front USB port, slot 4 = rear USB port (2026-11-27 and 2026-11-29); the same stick showed the same serial number in both ports | Other ports not checked – compare with QTS *External Devices*; the serial number identifies the drive in any case |
+| *USB port N* label is not the physical port | The port number is the slot column of the QTS-MIB drive table; verified on TVS-473e: slot 1 = front USB port, slots 3 and 4 = rear USB ports (2026-11-27 and 2026-11-29); the same stick showed the same serial number in both ports | Other ports not checked – compare with QTS *External Devices*; the serial number identifies the drive in any case |
 | *High I/O latency* fires on a busy volume | The default 50 ms comes from one week on one NAS; RAID scrubbing or a long backup may keep HDD latency higher | Raise `{$VOL.LATENCY.WARN:"[Volume X, Pool N]"}` for that volume on the host |
 | SMART items are named `/dev/sda`, `/dev/sdb`… instead of slots | The QTS-MIB SMART table has the Linux device name only; the order does not follow the slots (test NAS 2026-11-28: `sdc` = HDD1, `sdd` = HDD2, `sda` = HDD3, `sdb` = HDD4) and may change after a drive replacement | Map the devices once with *Power-On_Hours* or *Temperature* against QTS *Storage & Snapshots → Disks → SMART information*, and again after every drive change |
-| Many Seagate SMART raw values are huge (e.g. *Command_Timeout* 4295032834, *Seek_Error_Rate* in billions) | Seagate packs several counters into one raw value | Not used by the template – only reallocated, pending and uncorrectable sectors and NVMe error counters are discovered |
+| Many Seagate SMART raw values are huge (e.g. *Command_Timeout* 4295032834, *Seek_Error_Rate* in billions) | Seagate packs several counters into one raw value | Not used by the template – only reallocated, pending and uncorrectable sectors, reported uncorrectable (187), end-to-end (184) and NVMe error counters are discovered; 187 and 184 were checked to be plain counters on both test NAS (2026-11-29) |
 | A SMART attribute is missing on another drive or QTS version | Attribute names differ between vendors and QTS versions (QTS 5.2 uses *Retired_Block_Count* and the typo *Critial Warning*) | The filters also accept *Reallocated_Sector_Ct*, *Offline_Uncorrectable* and *Critical Warning*; check *SMART attributes: Raw data* (Test) for the names on your NAS |
 | *Status is not responding (No data)* of a volume needs 2 hours | The volume status item discards unchanged values with a 1-hour heartbeat; a shorter window would raise false problems | Expected |
-| The *NVMe wear* honeycomb does not follow a changed `{$SMART.NVME.USED.WARN}` | The widget thresholds are typed in as fixed numbers (70/80), not linked to the macro | After changing the macro, also change the widget thresholds on *Storage: Physical* |
+| The *Reallocated sectors and NVMe wear* table does not follow a changed `{$SMART.NVME.USED.WARN}` | The widget thresholds are typed in as fixed numbers (70/80), not linked to the macro | After changing the macro, also change the widget thresholds on *Storage: SMART* |
+| *USB drives changed* comes 2–3 minutes after the change | *USB drives: Raw data* is polled every 2 minutes; QTS Information traps are not used | Expected. Do not go below 2 minutes – the QTS SNMP daemon is sensitive to load |
+| No *USB drives changed* for a keyboard, USB network card or UPS | The QTS drive table lists only mass storage devices | Limitation of the method |
+| Connected and removed have the same severity | One trigger on the list item; 4.3.0 test versions with separate *connected*/*removed* triggers on two items raised two events per change, one with an outdated list (2026-11-29) | Read the direction from the event name: the number of drives at the start of the list against the previous event |
+| Moving the same stick to another port raises *USB drives changed* | The list contains the port number | Expected – also a physical action |
+| Several USB drives at once not tested | Only one stick was available (2026-11-29/30) | The alarm works on the list text, so it does not depend on SNMP indexes; the per-drive items of *External Drive Discovery* were not checked with two drives |
 | The *Time until full* honeycomb does not follow changed `{$POOL.FULL.DAYS.WARN}` / `{$VFS.FULL.DAYS.WARN}` | The widget thresholds are typed in as fixed numbers in seconds (2592000 = 30 days, 5184000 = 60 days) | After changing the macros, also change the widget thresholds on *Storage: Logical* |
 | *Time until full* shows `Not decreasing (-1s)` | Zabbix always adds the raw value with its unit to a mapped value; the unit `s` is needed for the `1M 4d 11h` format | Cosmetic, expected (verified 2026-11-29 in *Latest data*, *Problems* and the honeycomb) |
 
@@ -342,11 +367,22 @@ See [CHANGELOG.md](CHANGELOG.md).
 
 Zoptymalizowany, natywny szablon SNMP dla serwerów NAS firmy QNAP (testowany na modelach TVS-473e oraz TS-251). Zaprojektowany dla środowisk produkcyjnych: odpytywanie SNMP stanu systemu, pamięci masowej i sieci, pułapki SNMP ze zdarzeniami QTS, preprocessing JavaScript, makra z kontekstem oraz drzewa zależności, aby zapobiegać fałszywym alarmom.
 
-**Wersja szablonu:** 4.2.0 (Release)  
+**Wersja szablonu:** 4.3.0 (Release)  
 **Wymagania:** Zabbix 8.0+  
 **Autor:** Grzegorz Cześnik (grzegorz@net59.pl)
 
 ---
+
+## ✅ Co nowego w wersji 4.3.0 (względem 4.2.0)
+
+Żaden klucz itemu, nazwa triggera ani tag z 4.2.0 się nie zmienia; import na 4.2.0 tylko dodaje elementy. Sprawdzone na TVS-473e i TS-251 (QTS 5.2) 29–30.11.2026.
+* **Alarm dysków USB:** *USB drives changed* (Warning) – jeden problem przy każdej zmianie podłączonych dysków USB: podłączenie, odłączenie, przełożenie do innego portu albo wymiana. Nazwa zdarzenia pokazuje dyski po zmianie, np. `USB drives changed on QNAP TVS-473e: now 1 drive: port 1: Kingston DataTraveler 2.0 (C8600088614DEF606A15A200)` albo `… now 0 drives`. Każda zmiana to osobny problem, zamykany ręcznie (jak pułapki QTS).
+  * nowe itemy *USB drives: Raw data* (`walk[]` tabel dysków QTS co 2 minuty, zostają tylko dyski USB), *USB drives: Connected count* i *USB drives: List*;
+  * alarm przychodzi w ciągu ok. 2–3 minut; pułapek QTS poziomu Information celowo do tego nie używamy (QuLog ma tysiące wpisów Information);
+  * widoczne są tylko pamięci masowe (pendrive, dysk USB) – nie klawiatura, karta sieciowa USB ani UPS.
+* **Szybsze odkrywanie USB:** *External Drive Discovery (USB/eSATA)* i *USB Drive Hardware Discovery* co 15 minut (było co godzinę).
+* **Dwa nowe liczniki błędów SMART (HDD):** *Reported_Uncorrect_Error* (SMART 187, krótka nazwa `Reported unc.`) i *End-to-End_Error* (184, `End-to-End`) w *SMART Error Counters Discovery*, High powyżej zera. Sprawdzone przed dodaniem: wszystkie wartości surowe na obu NAS-ach to małe liczniki (0), nie spakowane wartości Seagate (29.11.2026).
+* **Dashboard:** nowa strona *Storage: SMART* zaraz za *Storage: Physical*, z dwiema tabelami (*Top items*, jeden wiersz na item, sortowane po nazwie): *SMART error counters* (wszystkie liczniki błędów wszystkich dysków, czerwone od 1) i *Reallocated sectors and NVMe wear* (żółte od 1 realokowanego sektora; NVMe żółte od 70 %, czerwone od 80 %). Zastępują trzy kafelki *Reallocated sectors*, *SMART error counters* i *NVMe wear* ze *Storage: Physical*, które przy 19 parach dysk/licznik były nieczytelne.
 
 ## ✅ Co nowego w wersji 4.2.0 (względem 4.1.0)
 
@@ -397,6 +433,13 @@ Wersje 3.1.0–3.4.0 były wewnętrznymi wersjami roboczymi i nie zostały opubl
 Pełna lista: [CHANGELOG.md](CHANGELOG.md).
 
 ---
+
+## ⬆️ Uwagi do aktualizacji (4.2.0 → 4.3.0)
+
+* **Import na 4.2.0** z *Create new* i *Update existing*; nic w itemach i triggerach nie zmienia nazwy ani nie znika, historia zostaje. Na dashboardzie szablonu zaznacz *Template dashboards* w *Update existing*, żeby dostać nową stronę *Storage: SMART*; trzy kafelki SMART znikają ze *Storage: Physical*.
+* **Brak problemu USB zaraz po imporcie:** *USB drives changed* porównuje dwie ostatnie wartości *USB drives: List*, więc działa dopiero przy pierwszej prawdziwej zmianie. Jeśli podczas importu dysk USB jest podłączony, nic się nie dzieje do jego odłączenia.
+* **USB drives changed to Warning przy każdej zmianie** – podłączenie i odłączenie mają ten sam poziom. Jeśli akcja wysyła wszystkie problemy Warning, zdecyduj, czy chcesz e-maile o pendrive'ach; filtruj po nazwie triggera albo tagu `scope: audit`.
+* **Nowe itemy SMART 187/184** mogą zaraz po pierwszym odczycie zgłosić *… is above zero* (High), jeśli dysk już ma takie błędy. Po imporcie sprawdź *Storage: SMART*.
 
 ## ⬆️ Uwagi do aktualizacji (4.1.0 → 4.2.0)
 
@@ -538,9 +581,9 @@ Makra dla wolumenów, pul i interfejsów obsługują kontekst, więc próg dla p
 * **CPU Core Discovery**: obciążenie każdego rdzenia.
 * **Disk Performance Discovery**: IOPS i opóźnienie dla każdego wolumenu logicznego; trigger *High I/O latency* (`{$VOL.LATENCY.WARN}`, 15 minut).
 * **Physical Drive Discovery**: temperatury, pojemność, kody i statusy SMART, numer seryjny dysków wewnętrznych (HDD/SSD, NVMe na kartach QM2); dyski USB są pomijane (`{$QNAP.DRIVE.ENC.EXCLUDE}`), więc nie mają itemu numeru seryjnego; triggery temperatur z histerezą 5 °C.
-* **External Drive Discovery (USB/eSATA)**: status, rozmiar i wolne miejsce w dokładnych bajtach (tabela wolumenów QTS-MIB, ten sam indeks co starsza tabela – sprawdzone 27.11.2026 z dyskiem USB); nazwy pokazują etykietę wolumenu i port USB, np. `USB drive BACKUP (port 4): Free space`.
-* **USB Drive Hardware Discovery**: numer seryjny i model dysków USB (tabela dysków QTS-MIB), nazwane według portu USB, np. `USB port 4: Serial number`; bez triggerów.
-* **SMART Reallocated Sectors / Error Counters / NVMe Wear Discovery** (zależne od *SMART attributes: Raw data*): realokowane sektory, sektory oczekujące i nieczytelne, błędy nośnika NVMe, ostrzeżenie krytyczne i zużycie dla każdego dysku, nazwane według urządzenia Linux (`/dev/sda: Reallocated sectors`). Liczniki błędów mają krótką nazwę atrybutu: `/dev/sda Pending: Current_Pending_Sector`, `/dev/nvme0n1 Critical warn: Critial Warning`.
+* **External Drive Discovery (USB/eSATA)**: status, rozmiar i wolne miejsce w dokładnych bajtach (tabela wolumenów QTS-MIB, ten sam indeks co starsza tabela – sprawdzone 27.11.2026 z dyskiem USB); nazwy pokazują etykietę wolumenu i port USB, np. `USB drive BACKUP (port 4): Free space`. Co 15 minut.
+* **USB Drive Hardware Discovery**: numer seryjny i model dysków USB (tabela dysków QTS-MIB), nazwane według portu USB, np. `USB port 4: Serial number`; bez triggerów (alarm USB to *USB drives changed*). Co 15 minut.
+* **SMART Reallocated Sectors / Error Counters / NVMe Wear Discovery** (zależne od *SMART attributes: Raw data*): realokowane sektory, sektory oczekujące i nieczytelne, zgłoszone błędy nienaprawialne (187) i błędy end-to-end (184), błędy nośnika NVMe, ostrzeżenie krytyczne i zużycie dla każdego dysku, nazwane według urządzenia Linux (`/dev/sda: Reallocated sectors`). Liczniki błędów mają krótką nazwę atrybutu: `/dev/sda Pending: Current_Pending_Sector`, `/dev/nvme0n1 Critical warn: Critial Warning`.
 * **Fan Discovery**: prędkość (RPM) i status kontrolera wentylatora.
 * **Storage Pool Discovery**: pojemność, wolne miejsce i zajętość każdej puli pamięci (QTS-MIB), triggery małej ilości wolnego miejsca, prognoza zapełnienia i *Time until full*.
 * **RAID Group Discovery**: status macierzy (stany QTS zamienione na kody liczbowe), pojemność i postęp odbudowy. *Free space* domyślnie wyłączony (QTS raportuje 0).
@@ -574,6 +617,7 @@ Wszystkie nazwy triggerów kończą się na `on {HOST.NAME}` (pominięte poniże
 | Template | `High memory utilization (>{$MEMORY.UTIL.MAX}% for 5m)` | Average | performance | ✓ |  |
 | Template | `No SNMP data collection` | Average | availability |  |  |
 | Template | `SMART attributes are not responding (No data)` | Average | availability |  |  |
+| Template | `USB drives changed` | Warning | audit | ✓ | jeden problem na zmianę, zamykany ręcznie |
 | Ethernet Interface | `{#IFNAME}: Interface speed changed` | Information | performance |  |  |
 | Ethernet Interface | `{#IFNAME}: Interface is down` | High | availability |  |  |
 | Ethernet Interface | `{#IFNAME}: High bandwidth utilization (>{$NET.IF.UTIL.MAX}%)` | Warning | performance |  |  |
@@ -613,7 +657,8 @@ Wszystkie nazwy triggerów kończą się na `on {HOST.NAME}` (pominięte poniże
 
 Wbudowany, wielostronicowy dashboard (pokaz slajdów można włączyć ręcznie):
 * **System Overview:** model, czas pracy, firmware, dostępność Ping/SNMP; wskaźniki CPU, temperatury CPU i systemu, pamięci; rząd stanu pamięci masowej (SMART dysków, grupy RAID, zajętość pul); *Active Alerts* i *QTS events (SNMP traps)* z tagiem `qts_module`.
-* **Storage: Physical:** statusy SMART na kafelkach Honeycomb (wszystkie dyski, także M.2 na kartach QM2), wykres temperatur dysków z liniami progów, najgorętsze dyski; realokowane sektory, liczniki błędów SMART i zużycie NVMe dla każdego urządzenia `/dev`.
+* **Storage: Physical:** statusy SMART na kafelkach Honeycomb (wszystkie dyski, także M.2 na kartach QM2), wykres temperatur dysków z liniami progów, najgorętsze dyski.
+* **Storage: SMART:** dwie tabele, jeden wiersz na urządzenie `/dev` i atrybut: *SMART error counters* (czerwone od 1) i *Reallocated sectors and NVMe wear* (żółte od 1 realokowanego sektora; NVMe żółte od 70 %, czerwone od 80 %).
 * **Storage: Logical:** status grup RAID i zajętość wolumenów i pul, wolne miejsce każdej puli i każdego wolumenu, wykresy IOPS i opóźnienia, czas do zapełnienia każdej puli i każdego wolumenu.
 * **Network & Services:** status interfejsów, lustrzany wykres ruchu (przychodzący nad zerem, wychodzący pod zerem), *Interface Health* (prędkość i błędy każdego portu; żółty przy każdym błędzie, czerwony od 2 błędów/s), dostępność SMB i WWW QTS, wykres czasu odpowiedzi pingu i strata pakietów.
 * **Hardware Health:** temperatura CPU i systemu w czasie, obciążenie rdzeni, status i prędkość wentylatorów.
@@ -653,15 +698,20 @@ Wbudowany, wielostronicowy dashboard (pokaz slajdów można włączyć ręcznie)
 | *Memory: Available* ma stan *Not supported* albo pokazuje złą wartość | Dotąd niespotykane: indeks 11 w `hrStorage` to *Available memory* na TVS-473e (QTS 5.2, 26.11.2026) i TS-251 (27.11.2026). Inna wersja QTS lub inny model może nie mieć tego wpisu albo mieć go pod innym indeksem | Sprawdź `snmpget -v2c -c '<COMMUNITY>' <IP-NAS> 1.3.6.1.2.1.25.2.3.1.3.11` – odpowiedź musi brzmieć `"Available memory"`. Jeśli nie, wyłącz na tym hoście *Memory: Available*, *Memory utilization* i *High memory utilization* |
 | *Physical Drive Discovery* pokazuje *item prototype with the same key already exists*, gdy podłączony jest dysk USB | 3.x: dysk USB pojawia się w tabeli dysków QTS bez etykiety slotu | Naprawione w 4.0.0 filtrem `{$QNAP.DRIVE.ENC.EXCLUDE}` (`^33$`, jednostka USB w QTS 5.2). Jeśli jednostka USB ma inne ID (QTS-MIB `1.3.6.1.4.1.55062.1.10.34`), zmień makro na hoście |
 | Dyski na karcie QM2 mają nazwy `HDD5`, `HDD6`; SSD włożony do wewnętrznego gniazda M.2 może przesunąć etykiety | Etykiety slotów pochodzą ze starszej tabeli slotów NAS-MIB, łączonej z tabelą dysków po indeksie | Po każdej zmianie dysków porównaj *Serial number* z QTS (*Pamięć masowa i migawki → Dyski/VJBOD*) |
-| Po odłączeniu dysku USB jego itemy mają stan *Not supported* (*No Such Instance currently exists at this OID*) | Wolumen znika z tabel SNMP; zaobserwowane 27.11.2026 | Oczekiwane. Po najbliższym przebiegu *External Drive Discovery* (do 1h) itemy dostają oznaczenie nieodkrytych i zostają przez 365 dni (`lifetime: 365d`, bez wyłączania), więc historia zostaje. Po ponownym podłączeniu tego samego dysku – do tego samego portu (27.11.2026) i do innego portu (przedni port 1 i z powrotem tylny port 4, 29.11.2026) – QTS nadał mu ten sam indeks SNMP: te same itemy (te same ID) zbierały dalej, z ciągłą historią, a Zabbix tylko zmienił w nich nazwę portu. Przy kilku dyskach USB naraz indeks może być inny; nie sprawdzano |
+| Po odłączeniu dysku USB jego itemy mają stan *Not supported* (*No Such Instance currently exists at this OID*) | Wolumen znika z tabel SNMP; zaobserwowane 27.11.2026 | Oczekiwane. Po najbliższym przebiegu *External Drive Discovery* (do 15 minut) itemy dostają oznaczenie nieodkrytych i zostają przez 365 dni (`lifetime: 365d`, bez wyłączania), więc historia zostaje; do tego czasu są na liście *Not supported* (5 itemów jednego pendrive'a na TVS-473e, 30.11.2026). Po ponownym podłączeniu tego samego dysku – do tego samego portu (27.11.2026) i do innego portu (przedni port 1 i z powrotem tylny port 4, 29.11.2026) – QTS nadał mu ten sam indeks SNMP: te same itemy (te same ID) zbierały dalej, z ciągłą historią, a Zabbix tylko zmienił w nich nazwę portu. Przy kilku dyskach USB naraz indeks może być inny; nie sprawdzano |
 | Nazwa dysku USB pokazuje `()` albo pustą etykietę | Wolumen nie ma etykiety (QTS-MIB kolumna 8) albo nazwa QTS nie ma części `Drive: '…'` | Kosmetyczne; klucze itemów używają indeksu SNMP |
-| Etykieta *USB port N* nie odpowiada fizycznemu portowi | Numer portu to kolumna slotu tabeli dysków QTS-MIB; sprawdzone na TVS-473e: slot 1 = przedni port USB, slot 4 = tylny port USB (27.11.2026 i 29.11.2026); ten sam pendrive miał w obu portach ten sam numer seryjny | Pozostałych portów nie sprawdzano – porównaj z QTS *Urządzenia zewnętrzne*; dysk i tak rozpoznasz po numerze seryjnym |
+| Etykieta *USB port N* nie odpowiada fizycznemu portowi | Numer portu to kolumna slotu tabeli dysków QTS-MIB; sprawdzone na TVS-473e: slot 1 = przedni port USB, sloty 3 i 4 = tylne porty USB (27.11.2026 i 29.11.2026); ten sam pendrive miał w obu portach ten sam numer seryjny | Pozostałych portów nie sprawdzano – porównaj z QTS *Urządzenia zewnętrzne*; dysk i tak rozpoznasz po numerze seryjnym |
 | *High I/O latency* odpala się na obciążonym wolumenie | Domyślne 50 ms pochodzi z jednego tygodnia na jednym NAS-ie; scrubbing RAID albo długa kopia może trzymać opóźnienie HDD wyżej | Podnieś na hoście `{$VOL.LATENCY.WARN:"[Volume X, Pool N]"}` dla tego wolumenu |
 | Itemy SMART mają nazwy `/dev/sda`, `/dev/sdb`… zamiast slotów | Tabela SMART QTS-MIB podaje tylko nazwę urządzenia Linux; kolejność nie odpowiada slotom (testowy NAS 28.11.2026: `sdc` = HDD1, `sdd` = HDD2, `sda` = HDD3, `sdb` = HDD4) i może się zmienić po wymianie dysku | Ustal mapowanie raz, porównując *Power-On_Hours* albo *Temperature* z QTS *Pamięć masowa i migawki → Dyski → Informacje SMART*, i ponownie po każdej wymianie dysku |
-| Wiele surowych wartości SMART Seagate jest ogromnych (np. *Command_Timeout* 4295032834, *Seek_Error_Rate* w miliardach) | Seagate pakuje kilka liczników w jedną wartość surową | Szablon ich nie używa – wykrywa tylko sektory realokowane, oczekujące i nieczytelne oraz liczniki błędów NVMe |
+| Wiele surowych wartości SMART Seagate jest ogromnych (np. *Command_Timeout* 4295032834, *Seek_Error_Rate* w miliardach) | Seagate pakuje kilka liczników w jedną wartość surową | Szablon ich nie używa – wykrywa tylko sektory realokowane, oczekujące i nieczytelne, zgłoszone błędy nienaprawialne (187), błędy end-to-end (184) i liczniki błędów NVMe; 187 i 184 sprawdzone jako zwykłe liczniki na obu testowych NAS-ach (29.11.2026) |
 | Na innym dysku albo innej wersji QTS brakuje atrybutu SMART | Nazwy atrybutów różnią się między producentami i wersjami QTS (QTS 5.2 używa *Retired_Block_Count* i literówki *Critial Warning*) | Filtry przyjmują też *Reallocated_Sector_Ct*, *Offline_Uncorrectable* i *Critical Warning*; nazwy na swoim NAS-ie sprawdzisz w *SMART attributes: Raw data* (Test) |
 | *Status is not responding (No data)* wolumenu potrzebuje 2 godzin | Item statusu wolumenu odrzuca niezmienione wartości z heartbeatem 1h; krótsze okno dawałoby fałszywe problemy | Oczekiwane |
-| Kafelek *NVMe wear* na dashboardzie nie zmienia koloru po zmianie `{$SMART.NVME.USED.WARN}` | Progi widgetu są wpisane jako stałe liczby (70/80), niepowiązane z makrem | Po zmianie makra zmień też progi kafelka w *Storage: Physical* |
+| Tabela *Reallocated sectors and NVMe wear* nie zmienia koloru po zmianie `{$SMART.NVME.USED.WARN}` | Progi widgetu są wpisane jako stałe liczby (70/80), niepowiązane z makrem | Po zmianie makra zmień też progi widgetu w *Storage: SMART* |
+| *USB drives changed* przychodzi 2–3 minuty po zmianie | *USB drives: Raw data* jest odpytywany co 2 minuty; pułapek QTS Information nie używamy | Oczekiwane. Krócej niż 2 minuty nie schodzić – demon SNMP w QTS jest wrażliwy na obciążenie |
+| Brak *USB drives changed* dla klawiatury, karty sieciowej USB albo UPS | Tabela dysków QTS zawiera tylko pamięci masowe | Ograniczenie metody |
+| Podłączenie i odłączenie mają ten sam poziom | Jeden trigger na itemie listy; wersje testowe 4.3.0 z osobnymi triggerami *connected*/*removed* na dwóch itemach dawały dwa zdarzenia na zmianę, jedno z nieaktualną listą (29.11.2026) | Kierunek odczytaj z nazwy zdarzenia: liczba dysków na początku listy w porównaniu z poprzednim zdarzeniem |
+| Przełożenie tego samego pendrive'a do innego portu daje *USB drives changed* | Lista zawiera numer portu | Oczekiwane – to też fizyczna ingerencja |
+| Kilku dysków USB naraz nie testowano | Był dostępny tylko jeden pendrive (29–30.11.2026) | Alarm działa na tekście listy, więc nie zależy od indeksów SNMP; itemów *External Drive Discovery* nie sprawdzano przy dwóch dyskach |
 | Kafelek *Time until full* nie zmienia kolorów po zmianie `{$POOL.FULL.DAYS.WARN}` / `{$VFS.FULL.DAYS.WARN}` | Progi widgetu są wpisane jako stałe liczby w sekundach (2592000 = 30 dni, 5184000 = 60 dni) | Po zmianie makr zmień też progi kafelka w *Storage: Logical* |
 | *Time until full* pokazuje `Not decreasing (-1s)` | Zabbix przy zmapowanej wartości zawsze dopisuje surową wartość z jednostką; jednostka `s` jest potrzebna do formatu `1M 4d 11h` | Kosmetyka, oczekiwane (sprawdzone 29.11.2026 w *Latest data*, *Problems* i kafelku) |
 

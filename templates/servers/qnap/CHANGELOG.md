@@ -4,6 +4,34 @@
 
 ## 🇬🇧 English Version
 
+### v4.3.0 – 2026-11-30
+
+**Zabbix Version:** 8.0
+
+Minor release. Nothing from 4.2.0 is renamed or removed from items and triggers; import over 4.2.0 only adds elements and keeps history. The template dashboard changes (see *Dashboard*).
+
+#### ✨ Added
+
+- **USB drives: Raw data** (`qnap.usb.walk`) – SNMP `walk[]` of the QTS drive tables (legacy enclosure column `1.3.6.1.4.1.24681.1.4.1.1.1.1.5.2.1.3`, QTS-MIB slot, model and serial `1.3.6.1.4.1.55062.1.10.2.1.2/.4/.5`), every 2m, history 1d, tags `component: external`, `scope: audit`; *SNMP walk to JSON* and JavaScript that keeps rows whose enclosure matches `{$QNAP.DRIVE.ENC.USB}`, removes the interface in brackets from the model and sorts by port.
+- **USB drives: Connected count** (`qnap.usb.count`) – dependent, `$.length()`, discard unchanged with heartbeat 1h.
+- **USB drives: List** (`qnap.usb.list`) – dependent, text, history 90d; JavaScript returns the number of drives, then `port N: model (serial)` joined with `; `, e.g. `1 drive: port 4: Kingston DataTraveler 2.0 (C8600088614DEF606A15A200)`, or `0 drives`; discard unchanged with heartbeat 1h.
+- Trigger **USB drives changed on {HOST.NAME}** on *USB drives: List* (Warning, `last(#1)<>last(#2)`, event name `USB drives changed on {HOST.NAME}: now {ITEM.LASTVALUE1}`, operational data `Now connected: {ITEM.LASTVALUE1}`, OK event generation *None*, *Multiple*, manual close, *Open QTS* link, tags `component: external`, `scope: audit`). Verified on TVS-473e 2026-11-29: port 4, removed, port 1, removed – one event per change, each with the list after the change.
+- *SMART Error Counters Discovery* also discovers **Reported_Uncorrect_Error** (SMART 187) and **End-to-End_Error** (184); short names `Reported unc.` and `End-to-End` in the JavaScript of *SMART attributes: Raw data*. 7 new items on TVS-473e, 4 on TS-251, all 0 (2026-11-30); raw values checked as plain counters before adding (2026-11-29).
+
+#### 🔧 Changed
+
+- *External Drive Discovery (USB/eSATA)* and *USB Drive Hardware Discovery*: update interval 1h → 15m.
+- Description of *SMART Error Counters Discovery* lists 187 and 184.
+
+#### 📊 Dashboard
+
+- New page **Storage: SMART** after *Storage: Physical*, two *Top items* widgets (layout vertical, sorted by item name, limit 100, no column header):
+  - *SMART error counters* – the seven error counter patterns (`/dev/*: Current_Pending_Sector`, `Uncorrectable_Sector_Count`, `Offline_Uncorrectable`, `Media and Data Integrity Errors`, `Criti*al Warning`, `Reported_Uncorrect_Error`, `End-to-End_Error`), red (`FF465C`) from 1;
+  - *Reallocated sectors and NVMe wear* – `/dev/*: Reallocated sectors` (yellow from 1) and `/dev/*: Percentage used` (yellow from 70, red from 80).
+- *Storage: Physical*: honeycombs *Reallocated sectors*, *SMART error counters* and *NVMe wear* removed (replaced by *Storage: SMART*).
+
+---
+
 ### v4.2.0 – 2026-11-28
 
 **Zabbix Version:** 8.0
@@ -235,6 +263,34 @@ Version 2.0.0 is a major overhaul of the alerting logic and polling performance.
 ---
 
 ## 🇵🇱 Polska Wersja
+
+### v4.3.0 – 30.11.2026
+
+**Wersja Zabbix:** 8.0
+
+Wydanie pomocnicze. Nic z 4.2.0 w itemach i triggerach nie zmienia nazwy ani nie jest usuwane; import na 4.2.0 tylko dodaje elementy i zachowuje historię. Zmienia się dashboard szablonu (patrz *Dashboard*).
+
+#### ✨ Dodano
+
+- **USB drives: Raw data** (`qnap.usb.walk`) – SNMP `walk[]` tabel dysków QTS (starsza kolumna jednostki `1.3.6.1.4.1.24681.1.4.1.1.1.1.5.2.1.3`, slot, model i numer seryjny z QTS-MIB `1.3.6.1.4.1.55062.1.10.2.1.2/.4/.5`), co 2m, historia 1d, tagi `component: external`, `scope: audit`; *SNMP walk to JSON* i JavaScript, który zostawia wiersze z jednostką pasującą do `{$QNAP.DRIVE.ENC.USB}`, usuwa interfejs w nawiasie z modelu i sortuje po porcie.
+- **USB drives: Connected count** (`qnap.usb.count`) – zależny, `$.length()`, discard unchanged z heartbeat 1h.
+- **USB drives: List** (`qnap.usb.list`) – zależny, tekst, historia 90d; JavaScript zwraca liczbę dysków, potem `port N: model (numer seryjny)` połączone `; `, np. `1 drive: port 4: Kingston DataTraveler 2.0 (C8600088614DEF606A15A200)`, albo `0 drives`; discard unchanged z heartbeat 1h.
+- Trigger **USB drives changed on {HOST.NAME}** na *USB drives: List* (Warning, `last(#1)<>last(#2)`, nazwa zdarzenia `USB drives changed on {HOST.NAME}: now {ITEM.LASTVALUE1}`, operational data `Now connected: {ITEM.LASTVALUE1}`, OK event generation *None*, *Multiple*, ręczne zamykanie, link *Open QTS*, tagi `component: external`, `scope: audit`). Sprawdzone na TVS-473e 29.11.2026: port 4, odłączenie, port 1, odłączenie – jedno zdarzenie na zmianę, każde z listą po zmianie.
+- *SMART Error Counters Discovery* wykrywa też **Reported_Uncorrect_Error** (SMART 187) i **End-to-End_Error** (184); krótkie nazwy `Reported unc.` i `End-to-End` w JavaScripcie *SMART attributes: Raw data*. 7 nowych itemów na TVS-473e, 4 na TS-251, wszystkie 0 (30.11.2026); przed dodaniem sprawdzone, że wartości surowe to zwykłe liczniki (29.11.2026).
+
+#### 🔧 Zmieniono
+
+- *External Drive Discovery (USB/eSATA)* i *USB Drive Hardware Discovery*: interwał 1h → 15m.
+- Opis *SMART Error Counters Discovery* wymienia 187 i 184.
+
+#### 📊 Dashboard
+
+- Nowa strona **Storage: SMART** za *Storage: Physical*, dwa widgety *Top items* (układ pionowy, sortowanie po nazwie itemu, limit 100, bez nagłówka kolumn):
+  - *SMART error counters* – siedem wzorców liczników błędów (`/dev/*: Current_Pending_Sector`, `Uncorrectable_Sector_Count`, `Offline_Uncorrectable`, `Media and Data Integrity Errors`, `Criti*al Warning`, `Reported_Uncorrect_Error`, `End-to-End_Error`), czerwone (`FF465C`) od 1;
+  - *Reallocated sectors and NVMe wear* – `/dev/*: Reallocated sectors` (żółte od 1) i `/dev/*: Percentage used` (żółte od 70, czerwone od 80).
+- *Storage: Physical*: usunięte kafelki *Reallocated sectors*, *SMART error counters* i *NVMe wear* (zastąpione przez *Storage: SMART*).
+
+---
 
 ### v4.2.0 – 28.11.2026
 

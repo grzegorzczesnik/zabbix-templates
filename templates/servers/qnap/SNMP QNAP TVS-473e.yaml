@@ -12,7 +12,7 @@ zabbix_export:
         PL: Monitoring NAS-a QNAP TVS-473e (QTS) przez SNMP: stan systemu (CPU, pamięć, temperatury, wentylatory, czas pracy), pamięć masowa (dyski fizyczne ze SMART, grupy RAID, pule pamięci, wolumeny logiczne i ich wydajność), interfejsy sieciowe, dyski zewnętrzne USB/eSATA, usługi QTS oraz pułapki SNMP rozdzielone według poziomu zdarzenia QTS (Error, Warning, pozostałe). Pułapki wymagają snmptrapd z zabbix_trap_handler.sh na serwerze lub proxy Zabbix oraz ustawienia pułapek w QTS na ich adres - patrz README. Progi ustawia się w makrach szablonu.
       vendor:
         name: 'Grzegorz Cześnik - grzegorz@net59.pl'
-        version: 4.2.0
+        version: 4.3.0
       groups:
         - name: Templates
       items:
@@ -265,6 +265,8 @@ zabbix_export:
                       'Current_Pending_Sector': 'Pending',
                       'Uncorrectable_Sector_Count': 'Uncorrectable',
                       'Offline_Uncorrectable': 'Offline uncorr.',
+                      'Reported_Uncorrect_Error': 'Reported unc.',
+                      'End-to-End_Error': 'End-to-End',
                       'Media and Data Integrity Errors': 'Media errors',
                       'Critial Warning': 'Critical warn',
                       'Critical Warning': 'Critical warn'
@@ -305,6 +307,133 @@ zabbix_export:
                   value: disk
                 - tag: scope
                   value: availability
+        - uuid: e2fc1579773243c8a02ff348b4f67e42
+          name: 'USB drives: Connected count'
+          type: DEPENDENT
+          key: qnap.usb.count
+          description: |
+            EN: Number of USB drives connected to the NAS, for history and graphs. The alarm comes from USB drives: List (trigger USB drives changed).
+            PL: Liczba dysków USB podłączonych do NAS-a, do historii i wykresów. Alarm daje USB drives: List (trigger USB drives changed).
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - $.length()
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          master_item:
+            key: qnap.usb.walk
+          tags:
+            - tag: component
+              value: external
+            - tag: scope
+              value: audit
+        - uuid: 4378b2015d72453dba0ec5fbcfee34c8
+          name: 'USB drives: List'
+          type: DEPENDENT
+          key: qnap.usb.list
+          history: 90d
+          value_type: TEXT
+          description: |
+            EN: USB drives currently connected to the NAS as text: the number of drives, then port, model and serial number of each, e.g. "1 drive: port 4: Kingston DataTraveler 2.0 (C8600088614DEF606A15A200)"; "0 drives" when none is connected. Every change of this value raises the USB drives changed problem.
+            PL: Dyski USB aktualnie podłączone do NAS-a jako tekst: liczba dysków, potem port, model i numer seryjny każdego, np. "1 drive: port 4: Kingston DataTraveler 2.0 (C8600088614DEF606A15A200)"; "0 drives", gdy nie ma żadnego. Każda zmiana tej wartości daje problem USB drives changed.
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - |
+                  var d = JSON.parse(value);
+                  var n = d.length;
+                  var head = n + (n === 1 ? ' drive' : ' drives');
+                  if (n === 0) {
+                      return head;
+                  }
+                  var s = [];
+                  for (var i = 0; i < n; i++) {
+                      s.push('port ' + d[i].port + ': ' + d[i].model + (d[i].serial ? ' (' + d[i].serial + ')' : ''));
+                  }
+                  return head + ': ' + s.join('; ');
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          master_item:
+            key: qnap.usb.walk
+          tags:
+            - tag: component
+              value: external
+            - tag: scope
+              value: audit
+          triggers:
+            - uuid: 7cf8bc1c3c4c45f6bedcff7e157151c3
+              expression: 'last(/SNMP QNAP TVS-473e/qnap.usb.list,#1)<>last(/SNMP QNAP TVS-473e/qnap.usb.list,#2)'
+              recovery_mode: NONE
+              name: 'USB drives changed on {HOST.NAME}'
+              event_name: 'USB drives changed on {HOST.NAME}: now {ITEM.LASTVALUE1}'
+              opdata: 'Now connected: {ITEM.LASTVALUE1}'
+              url_name: 'Open QTS'
+              url: '{$QNAP.WEB.SCHEME}://{HOST.CONN}:{$QNAP.WEB.PORT}/'
+              priority: WARNING
+              description: |
+                EN: The USB drives connected to the NAS have changed: a drive was connected, removed, moved to another port or swapped. The event name shows the USB drives after the change: the number of drives, then port, model and serial number. Compare the number with the previous event: lower = removed, higher = connected. If this was not planned, check who did it and what was copied. Each change creates one problem; close it manually after review.
+                PL: Zmieniły się dyski USB podłączone do NAS-a: dysk podłączono, odłączono, przełożono do innego portu albo wymieniono. Nazwa zdarzenia pokazuje dyski USB po zmianie: liczbę dysków, potem port, model i numer seryjny. Porównaj liczbę z poprzednim zdarzeniem: mniej = odłączenie, więcej = podłączenie. Jeśli to nie było planowane, sprawdź, kto to zrobił i co zostało skopiowane. Każda zmiana tworzy jeden problem; zamknij go ręcznie po sprawdzeniu.
+              type: MULTIPLE
+              manual_close: 'YES'
+              tags:
+                - tag: component
+                  value: external
+                - tag: scope
+                  value: audit
+        - uuid: 102048f05a454774be8790eb63881e43
+          name: 'USB drives: Raw data'
+          type: SNMP_AGENT
+          snmp_oid: 'walk[1.3.6.1.4.1.24681.1.4.1.1.1.1.5.2.1.3,1.3.6.1.4.1.55062.1.10.2.1.2,1.3.6.1.4.1.55062.1.10.2.1.4,1.3.6.1.4.1.55062.1.10.2.1.5]'
+          key: qnap.usb.walk
+          delay: 2m
+          history: 1d
+          value_type: TEXT
+          description: |
+            EN: USB drives connected to the NAS, read every 2 minutes from the QTS drive tables (enclosure ID in {$QNAP.DRIVE.ENC.USB}): port, model and serial number as JSON, sorted by port. Master item for USB drives: Connected count and USB drives: List. Only mass storage devices are listed; keyboards, USB network cards or a UPS are not.
+            PL: Dyski USB podłączone do NAS-a, odczytywane co 2 minuty z tabel dysków QTS (ID jednostki w {$QNAP.DRIVE.ENC.USB}): port, model i numer seryjny jako JSON, posortowane po porcie. Item nadrzędny dla USB drives: Connected count i USB drives: List. Widoczne są tylko pamięci masowe; klawiatury, karty sieciowe USB ani UPS nie.
+          preprocessing:
+            - type: SNMP_WALK_TO_JSON
+              parameters:
+                - '{#ENC}'
+                - 1.3.6.1.4.1.24681.1.4.1.1.1.1.5.2.1.3
+                - '0'
+                - '{#PORT}'
+                - 1.3.6.1.4.1.55062.1.10.2.1.2
+                - '0'
+                - '{#MODEL}'
+                - 1.3.6.1.4.1.55062.1.10.2.1.4
+                - '0'
+                - '{#SERIAL}'
+                - 1.3.6.1.4.1.55062.1.10.2.1.5
+                - '0'
+            - type: JAVASCRIPT
+              parameters:
+                - |
+                  var rx = new RegExp('{$QNAP.DRIVE.ENC.USB}');
+                  var rows = JSON.parse(value);
+                  var out = [];
+                  for (var i = 0; i < rows.length; i++) {
+                      var r = rows[i];
+                      if (!rx.test(String(r['{#ENC}']))) {
+                          continue;
+                      }
+                      out.push({
+                          port: String(r['{#PORT}']),
+                          model: String(r['{#MODEL}']).replace(/ *\([^)]*\)$/, ''),
+                          serial: String(r['{#SERIAL}'])
+                      });
+                  }
+                  out.sort(function (a, b) {
+                      return parseInt(a.port, 10) - parseInt(b.port, 10);
+                  });
+                  return JSON.stringify(out);
+          tags:
+            - tag: component
+              value: external
+            - tag: scope
+              value: audit
         - uuid: d2045ec66f9b472fb3e13560f99375a3
           name: 'System: Last SNMP trap (other)'
           type: SNMP_TRAP
@@ -1598,7 +1727,7 @@ zabbix_export:
           type: SNMP_AGENT
           snmp_oid: 'discovery[{#EXTNAME},1.3.6.1.4.1.24681.1.2.17.1.2,{#EXTLABEL},1.3.6.1.4.1.55062.1.10.9.1.8]'
           key: qnap.external.discovery
-          delay: 1h
+          delay: 15m
           filter:
             conditions:
               - macro: '{#EXTNAME}'
@@ -2168,11 +2297,11 @@ zabbix_export:
           filter:
             conditions:
               - macro: '{#SMARTATTR}'
-                value: '^(Current_Pending_Sector|Uncorrectable_Sector_Count|Offline_Uncorrectable|Media and Data Integrity Errors|Critial Warning|Critical Warning)$'
+                value: '^(Current_Pending_Sector|Uncorrectable_Sector_Count|Offline_Uncorrectable|Reported_Uncorrect_Error|End-to-End_Error|Media and Data Integrity Errors|Critial Warning|Critical Warning)$'
           lifetime: 30d
           description: |
-            EN: Discovers SMART error counters of every drive from the QTS-MIB SMART table: pending and uncorrectable sectors (HDD), media and data integrity errors and critical warning (NVMe). Any value above zero raises a High problem. Drives are named by Linux device (/dev/sdX, /dev/nvmeXn1), not by slot.
-            PL: Wykrywa liczniki błędów SMART każdego dysku z tabeli SMART QTS-MIB: sektory oczekujące i nieodczytywalne (HDD), błędy nośnika i integralności danych oraz ostrzeżenie krytyczne (NVMe). Każda wartość powyżej zera daje problem High. Dyski są nazwane według urządzenia Linux (/dev/sdX, /dev/nvmeXn1), nie slotu.
+            EN: Discovers SMART error counters of every drive from the QTS-MIB SMART table: pending, uncorrectable, reported uncorrectable (187) and end-to-end (184) errors (HDD), media and data integrity errors and critical warning (NVMe). Any value above zero raises a High problem. Drives are named by Linux device (/dev/sdX, /dev/nvmeXn1), not by slot.
+            PL: Wykrywa liczniki błędów SMART każdego dysku z tabeli SMART QTS-MIB: sektory oczekujące i nieodczytywalne, zgłoszone błędy nienaprawialne (187) i błędy end-to-end (184) (HDD), błędy nośnika i integralności danych oraz ostrzeżenie krytyczne (NVMe). Każda wartość powyżej zera daje problem High. Dyski są nazwane według urządzenia Linux (/dev/sdX, /dev/nvmeXn1), nie slotu.
           item_prototypes:
             - uuid: 3be23f63250244b495fcc64af069ebe4
               name: '{#SMARTDEV} {#SMARTSHORT}: {#SMARTATTR}'
@@ -2347,7 +2476,7 @@ zabbix_export:
           type: SNMP_AGENT
           snmp_oid: 'discovery[{#USBENC},1.3.6.1.4.1.24681.1.4.1.1.1.1.5.2.1.3,{#USBPORT},1.3.6.1.4.1.55062.1.10.2.1.2]'
           key: qnap.usb.drive.discovery
-          delay: 1h
+          delay: 15m
           filter:
             conditions:
               - macro: '{#USBENC}'
@@ -3510,93 +3639,6 @@ zabbix_export:
                     - type: INTEGER
                       name: simple_triggers
                       value: '1'
-                - type: honeycomb
-                  name: 'Reallocated sectors'
-                  'y': '13'
-                  width: '24'
-                  height: '5'
-                  hide_header: 'YES'
-                  fields:
-                    - type: STRING
-                      name: items.0
-                      value: '/dev/*: Reallocated sectors'
-                    - type: STRING
-                      name: primary_label
-                      value: '{{ITEM.NAME}.regsub("^/dev/([^:]+):.*", "\1")}'
-                    - type: STRING
-                      name: reference
-                      value: TOMRR
-                    - type: INTEGER
-                      name: secondary_label_decimal_places
-                      value: '0'
-                    - type: STRING
-                      name: thresholds.0.color
-                      value: 43A047
-                    - type: STRING
-                      name: thresholds.0.threshold
-                      value: '0'
-                    - type: STRING
-                      name: thresholds.1.color
-                      value: FBC02D
-                    - type: STRING
-                      name: thresholds.1.threshold
-                      value: '1'
-                - type: honeycomb
-                  name: 'SMART error counters'
-                  x: '24'
-                  'y': '13'
-                  width: '24'
-                  height: '5'
-                  hide_header: 'YES'
-                  fields:
-                    - type: STRING
-                      name: items.0
-                      value: '/dev/*: Current_Pending_Sector'
-                    - type: STRING
-                      name: items.1
-                      value: '/dev/*: Uncorrectable_Sector_Count'
-                    - type: STRING
-                      name: items.2
-                      value: '/dev/*: Media and Data Integrity Errors'
-                    - type: STRING
-                      name: items.3
-                      value: '/dev/*: Criti*al Warning'
-                    - type: STRING
-                      name: items.4
-                      value: '/dev/*: Offline_Uncorrectable'
-                    - type: STRING
-                      name: primary_label
-                      value: '{{ITEM.NAME}.regsub("^/dev/([^:]+):.*", "\1")}'
-                    - type: INTEGER
-                      name: primary_label_size
-                      value: '18'
-                    - type: INTEGER
-                      name: primary_label_size_type
-                      value: '1'
-                    - type: STRING
-                      name: reference
-                      value: BETYH
-                    - type: INTEGER
-                      name: secondary_label_decimal_places
-                      value: '0'
-                    - type: INTEGER
-                      name: secondary_label_size
-                      value: '40'
-                    - type: INTEGER
-                      name: secondary_label_size_type
-                      value: '1'
-                    - type: STRING
-                      name: thresholds.0.color
-                      value: 43A047
-                    - type: STRING
-                      name: thresholds.0.threshold
-                      value: '0'
-                    - type: STRING
-                      name: thresholds.1.color
-                      value: E53935
-                    - type: STRING
-                      name: thresholds.1.threshold
-                      value: '1'
                 - type: topitems
                   name: 'Hottest Drives'
                   x: '36'
@@ -3646,44 +3688,105 @@ zabbix_export:
                     - type: INTEGER
                       name: show_column_header
                       value: '1'
-                - type: honeycomb
-                  name: 'NVMe wear'
-                  x: '48'
-                  'y': '13'
-                  width: '24'
-                  height: '5'
+            - name: 'Storage: SMART'
+              widgets:
+                - type: topitems
+                  name: 'SMART error counters'
+                  width: '27'
+                  height: '12'
                   hide_header: 'YES'
                   fields:
-                    - type: STRING
-                      name: items.0
-                      value: '/dev/nvme*: Percentage used'
-                    - type: STRING
-                      name: primary_label
-                      value: '{{ITEM.NAME}.regsub("^/dev/([^:]+):.*", "\1")}'
-                    - type: STRING
-                      name: reference
-                      value: PFYUA
                     - type: INTEGER
-                      name: secondary_label_decimal_places
+                      name: columns.0.decimal_places
                       value: '0'
                     - type: STRING
-                      name: thresholds.0.color
-                      value: 43A047
+                      name: columns.0.items.0
+                      value: '/dev/*: Current_Pending_Sector'
                     - type: STRING
-                      name: thresholds.0.threshold
+                      name: columns.0.items.1
+                      value: '/dev/*: Uncorrectable_Sector_Count'
+                    - type: STRING
+                      name: columns.0.items.2
+                      value: '/dev/*: Offline_Uncorrectable'
+                    - type: STRING
+                      name: columns.0.items.3
+                      value: '/dev/*: Media and Data Integrity Errors'
+                    - type: STRING
+                      name: columns.0.items.4
+                      value: '/dev/*: Criti*al Warning'
+                    - type: STRING
+                      name: columns.0.items.5
+                      value: '/dev/*: Reported_Uncorrect_Error'
+                    - type: STRING
+                      name: columns.0.items.6
+                      value: '/dev/*: End-to-End_Error'
+                    - type: STRING
+                      name: columns.0.thresholds.0.color
+                      value: FF465C
+                    - type: STRING
+                      name: columns.0.thresholds.0.threshold
+                      value: '1'
+                    - type: INTEGER
+                      name: item_ordering_limit
+                      value: '100'
+                    - type: INTEGER
+                      name: item_ordering_order_by
+                      value: '2'
+                    - type: INTEGER
+                      name: layout
+                      value: '1'
+                    - type: INTEGER
+                      name: show_column_header
+                      value: '0'
+                - type: topitems
+                  name: 'Reallocated sectors and NVMe wear'
+                  x: '27'
+                  width: '45'
+                  height: '12'
+                  hide_header: 'YES'
+                  fields:
+                    - type: INTEGER
+                      name: columns.0.decimal_places
                       value: '0'
                     - type: STRING
-                      name: thresholds.1.color
+                      name: columns.0.items.0
+                      value: '/dev/*: Reallocated sectors'
+                    - type: STRING
+                      name: columns.0.thresholds.0.color
                       value: FBC02D
                     - type: STRING
-                      name: thresholds.1.threshold
+                      name: columns.0.thresholds.0.threshold
+                      value: '1'
+                    - type: INTEGER
+                      name: columns.1.decimal_places
+                      value: '0'
+                    - type: STRING
+                      name: columns.1.items.0
+                      value: '/dev/*: Percentage used'
+                    - type: STRING
+                      name: columns.1.thresholds.0.color
+                      value: FBC02D
+                    - type: STRING
+                      name: columns.1.thresholds.0.threshold
                       value: '70'
                     - type: STRING
-                      name: thresholds.2.color
+                      name: columns.1.thresholds.1.color
                       value: E53935
                     - type: STRING
-                      name: thresholds.2.threshold
+                      name: columns.1.thresholds.1.threshold
                       value: '80'
+                    - type: INTEGER
+                      name: item_ordering_limit
+                      value: '100'
+                    - type: INTEGER
+                      name: item_ordering_order_by
+                      value: '2'
+                    - type: INTEGER
+                      name: layout
+                      value: '1'
+                    - type: INTEGER
+                      name: show_column_header
+                      value: '0'
             - name: 'Storage: Logical'
               widgets:
                 - type: honeycomb
