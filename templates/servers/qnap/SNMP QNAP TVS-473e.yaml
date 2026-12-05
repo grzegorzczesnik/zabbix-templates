@@ -12,7 +12,7 @@ zabbix_export:
         PL: Monitoring NAS-a QNAP TVS-473e (QTS) przez SNMP: stan systemu (CPU, pamięć, temperatury, wentylatory, czas pracy), pamięć masowa (dyski fizyczne ze SMART, grupy RAID, pule pamięci, wolumeny logiczne i ich wydajność), interfejsy sieciowe, dyski zewnętrzne USB/eSATA, usługi QTS oraz pułapki SNMP rozdzielone według poziomu zdarzenia QTS (Error, Warning, pozostałe). Pułapki wymagają snmptrapd z zabbix_trap_handler.sh na serwerze lub proxy Zabbix oraz ustawienia pułapek w QTS na ich adres - patrz README. Progi ustawia się w makrach szablonu.
       vendor:
         name: 'Grzegorz Cześnik - grzegorz@net59.pl'
-        version: 4.3.0
+        version: 4.4.0
       groups:
         - name: Templates
       items:
@@ -235,6 +235,60 @@ zabbix_export:
                   value: cpu
                 - tag: scope
                   value: performance
+        - uuid: c5745ee5fdc44c188b4e45ea17a1064b
+          name: 'Fans: Raw data'
+          type: SNMP_AGENT
+          snmp_oid: 'walk[1.3.6.1.4.1.24681.1.4.1.1.1.1.2.2.1.3,1.3.6.1.4.1.24681.1.4.1.1.1.1.1.2.1.2,1.3.6.1.4.1.24681.1.4.1.1.1.1.1.2.1.3]'
+          key: qnap.fan.walk
+          delay: 1h
+          history: 1d
+          value_type: TEXT
+          description: |
+            EN: Fan and enclosure tables of the legacy NAS-MIB in one SNMP walk: the enclosure ID of every fan (1.3.6.1.4.1.24681.1.4.1.1.1.1.2.2.1.3) and the ID and model of every enclosure (1.3.6.1.4.1.24681.1.4.1.1.1.1.1.2.1.2 and .3). JavaScript joins them by enclosure ID. Master item for Fan Discovery (System and Expansion).
+            PL: Tabele wentylatorów i obudów starszego NAS-MIB w jednym SNMP walk: ID obudowy każdego wentylatora (1.3.6.1.4.1.24681.1.4.1.1.1.1.2.2.1.3) oraz ID i model każdej obudowy (1.3.6.1.4.1.24681.1.4.1.1.1.1.1.2.1.2 i .3). JavaScript łączy je po ID obudowy. Item nadrzędny dla Fan Discovery (System and Expansion).
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - |
+                  var FAN_ENC = '1.3.6.1.4.1.24681.1.4.1.1.1.1.2.2.1.3.';
+                  var ENC_ID = '1.3.6.1.4.1.24681.1.4.1.1.1.1.1.2.1.2.';
+                  var ENC_NAME = '1.3.6.1.4.1.24681.1.4.1.1.1.1.1.2.1.3.';
+                  var fans = {}, encId = {}, encName = {}, names = {}, out = [];
+                  var lines = value.split(/\r?\n/);
+                  for (var i = 0; i < lines.length; i++) {
+                      var m = lines[i].match(/^\s*\.?(?:iso\.)?([0-9.]+)\s*=\s*[A-Za-z0-9]+:\s*(.*)$/);
+                      if (!m) {
+                          continue;
+                      }
+                      var oid = m[1].indexOf('3.6.1.') === 0 ? '1.' + m[1] : m[1];
+                      var val = m[2].replace(/^"(.*)"\s*$/, '$1').trim();
+                      if (oid.indexOf(FAN_ENC) === 0) {
+                          fans[oid.substring(FAN_ENC.length)] = val;
+                      } else if (oid.indexOf(ENC_ID) === 0) {
+                          encId[oid.substring(ENC_ID.length)] = val;
+                      } else if (oid.indexOf(ENC_NAME) === 0) {
+                          encName[oid.substring(ENC_NAME.length)] = val;
+                      }
+                  }
+                  for (var e in encId) {
+                      names[encId[e]] = encName[e];
+                  }
+                  for (var f in fans) {
+                      out.push({
+                          '{#SNMPINDEX}': f,
+                          '{#FANID}': f,
+                          '{#FANENC}': names[fans[f]] || ('enclosure ' + fans[f])
+                      });
+                  }
+                  if (out.length === 0) {
+                      throw 'No fans found in the SNMP walk';
+                  }
+                  return JSON.stringify(out);
+          tags:
+            - tag: component
+              value: fan
+            - tag: scope
+              value: health
         - uuid: 888a5af405bc443b8b0d3a2bc150d87c
           name: 'SMART attributes: Raw data'
           type: SNMP_AGENT
@@ -558,7 +612,8 @@ zabbix_export:
               expression: 'last(/SNMP QNAP TVS-473e/system.cpu.temp)>{$TEMP.CPU.CRIT}'
               recovery_mode: RECOVERY_EXPRESSION
               recovery_expression: 'last(/SNMP QNAP TVS-473e/system.cpu.temp)<({$TEMP.CPU.CRIT}-5)'
-              name: 'CPU temperature is high ({ITEM.VALUE1}) on {HOST.NAME}'
+              name: 'CPU temperature is high on {HOST.NAME}'
+              opdata: 'Current: {ITEM.LASTVALUE1}'
               url_name: 'Open QTS'
               url: '{$QNAP.WEB.SCHEME}://{HOST.CONN}:{$QNAP.WEB.PORT}/'
               priority: WARNING
@@ -692,7 +747,8 @@ zabbix_export:
               expression: 'last(/SNMP QNAP TVS-473e/system.temp) > {$TEMP.SYSTEM.CRIT}'
               recovery_mode: RECOVERY_EXPRESSION
               recovery_expression: 'last(/SNMP QNAP TVS-473e/system.temp) < ({$TEMP.SYSTEM.CRIT}-5)'
-              name: 'System temperature is high ({ITEM.VALUE1}) on {HOST.NAME}'
+              name: 'System temperature is high on {HOST.NAME}'
+              opdata: 'Current: {ITEM.LASTVALUE1}'
               status: DISABLED
               priority: WARNING
               description: |
@@ -1288,7 +1344,8 @@ zabbix_export:
                   expression: 'last(/SNMP QNAP TVS-473e/qnap.component.temp[{#SNMPINDEX}])>{$TEMP.SYSTEM.CRIT}'
                   recovery_mode: RECOVERY_EXPRESSION
                   recovery_expression: 'last(/SNMP QNAP TVS-473e/qnap.component.temp[{#SNMPINDEX}])<({$TEMP.SYSTEM.CRIT}-5)'
-                  name: '{#COMPNAME}: Temperature is high ({ITEM.VALUE1}) on {HOST.NAME}'
+                  name: '{#COMPNAME}: Temperature is high on {HOST.NAME}'
+                  opdata: 'Current: {ITEM.LASTVALUE1}'
                   url_name: 'Open QTS'
                   url: '{$QNAP.WEB.SCHEME}://{HOST.CONN}:{$QNAP.WEB.PORT}/'
                   priority: WARNING
@@ -1351,10 +1408,11 @@ zabbix_export:
               type: SNMP_AGENT
               snmp_oid: '1.3.6.1.4.1.24681.1.4.1.1.1.1.4.3.1.3.{#SNMPINDEX}'
               key: 'qnap.cpu.core.util[{#COREID}]'
+              delay: 5m
               units: '%'
               description: |
-                EN: Utilization of CPU core {#COREID} in percent.
-                PL: Wykorzystanie rdzenia procesora {#COREID} w procentach.
+                EN: Utilization of CPU core {#COREID} in percent, every 5 minutes. QTS calculates it differently from CPU usage: the average of the cores is about 12 points higher than CPU usage (TVS-473e, 2026-11-30, one hour: cores 56-75 %, CPU usage 49.5 %), although both follow the same curve. Use it to see one core that is constantly busy, not to compare with CPU usage. Alerting uses CPU usage.
+                PL: Wykorzystanie rdzenia procesora {#COREID} w procentach, co 5 minut. QTS liczy je inaczej niż CPU usage: średnia rdzeni jest o ok. 12 punktów wyższa niż CPU usage (TVS-473e, 30.11.2026, jedna godzina: rdzenie 56-75 %, CPU usage 49.5 %), choć obie krzywe mają ten sam kształt. Służy do zobaczenia rdzenia, który jest stale zajęty, a nie do porównywania z CPU usage. Alarmowanie korzysta z CPU usage.
               tags:
                 - tag: component
                   value: cpu
@@ -1391,6 +1449,7 @@ zabbix_export:
               snmp_oid: '1.3.6.1.4.1.24681.1.4.1.11.5.6.2.1.3.{#SNMPINDEX}'
               key: 'qnap.disk.iops[{#SNMPINDEX}]'
               delay: 5m
+              units: IOPS
               description: |
                 EN: Input/output operations per second on volume {#VOLNAME}, as reported by QTS.
                 PL: Liczba operacji wejścia/wyjścia na sekundę na wolumenie {#VOLNAME}, raportowana przez QTS.
@@ -1639,7 +1698,8 @@ zabbix_export:
                   expression: 'last(/SNMP QNAP TVS-473e/qnap.drive.temp[{#DRIVESLOT}])>{$TEMP.DISK.CRIT:"{#DRIVESLOT}"}'
                   recovery_mode: RECOVERY_EXPRESSION
                   recovery_expression: 'last(/SNMP QNAP TVS-473e/qnap.drive.temp[{#DRIVESLOT}])<({$TEMP.DISK.CRIT:"{#DRIVESLOT}"}-5)'
-                  name: '{#DRIVESLOT}: Temperature is critical ({ITEM.VALUE1}) on {HOST.NAME}'
+                  name: '{#DRIVESLOT}: Temperature is critical on {HOST.NAME}'
+                  opdata: 'Current: {ITEM.LASTVALUE1}'
                   url_name: 'Open QTS'
                   url: '{$QNAP.WEB.SCHEME}://{HOST.CONN}:{$QNAP.WEB.PORT}/'
                   priority: HIGH
@@ -1658,7 +1718,8 @@ zabbix_export:
                   expression: 'last(/SNMP QNAP TVS-473e/qnap.drive.temp[{#DRIVESLOT}])>{$TEMP.DISK.WARN:"{#DRIVESLOT}"}'
                   recovery_mode: RECOVERY_EXPRESSION
                   recovery_expression: 'last(/SNMP QNAP TVS-473e/qnap.drive.temp[{#DRIVESLOT}])<({$TEMP.DISK.WARN:"{#DRIVESLOT}"}-5)'
-                  name: '{#DRIVESLOT}: Temperature is high ({ITEM.VALUE1}) on {HOST.NAME}'
+                  name: '{#DRIVESLOT}: Temperature is high on {HOST.NAME}'
+                  opdata: 'Current: {ITEM.LASTVALUE1}'
                   url_name: 'Open QTS'
                   url: '{$QNAP.WEB.SCHEME}://{HOST.CONN}:{$QNAP.WEB.PORT}/'
                   priority: WARNING
@@ -1667,7 +1728,7 @@ zabbix_export:
                     PL: Dysk w slocie {#DRIVESLOT} przekracza {$TEMP.DISK.WARN:"{#DRIVESLOT}"} °C. Zwykle wskazuje na słaby przepływ powietrza albo zakurzoną obudowę. Problem zamyka się, gdy temperatura spadnie poniżej {$TEMP.DISK.WARN:"{#DRIVESLOT}"} - 5 °C.
                   manual_close: 'YES'
                   dependencies:
-                    - name: '{#DRIVESLOT}: Temperature is critical ({ITEM.VALUE1}) on {HOST.NAME}'
+                    - name: '{#DRIVESLOT}: Temperature is critical on {HOST.NAME}'
                       expression: 'last(/SNMP QNAP TVS-473e/qnap.drive.temp[{#DRIVESLOT}])>{$TEMP.DISK.CRIT:"{#DRIVESLOT}"}'
                       recovery_expression: 'last(/SNMP QNAP TVS-473e/qnap.drive.temp[{#DRIVESLOT}])<({$TEMP.DISK.CRIT:"{#DRIVESLOT}"}-5)'
                   tags:
@@ -1733,7 +1794,6 @@ zabbix_export:
               - macro: '{#EXTNAME}'
                 value: EXDR
           lifetime: 365d
-          enabled_lifetime_type: DISABLE_NEVER
           description: |
             EN: Discovers external USB/eSATA drives connected to the NAS (volumes named EXDR in the QTS volume table). Size, free space and status come from the QTS-MIB volume table (same index, verified 2026-11-27 with a USB drive); the volume label comes from QTS-MIB and the port from the QTS name. Items of a disconnected drive are kept for 365 days to preserve its history.
             PL: Wykrywa dyski zewnętrzne USB/eSATA podłączone do NAS-a (wolumeny o nazwie EXDR w tabeli wolumenów QTS). Rozmiar, wolne miejsce i status pochodzą z tabeli wolumenów QTS-MIB (ten sam indeks, sprawdzone 27.11.2026 z dyskiem USB); etykieta wolumenu pochodzi z QTS-MIB, a port z nazwy QTS. Itemy odłączonego dysku są trzymane przez 365 dni, żeby zachować jego historię.
@@ -1851,24 +1911,22 @@ zabbix_export:
                   value: capacity
         - uuid: 20b1079e5fb64b55806ae19f174d918e
           name: 'Fan Discovery (System and Expansion)'
-          type: SNMP_AGENT
-          snmp_oid: 'discovery[{#FANID},1.3.6.1.4.1.24681.1.4.1.1.1.1.2.2.1.1]'
+          type: DEPENDENT
           key: qnap.fan.discovery.all
-          delay: 1h
           description: |
-            EN: Discovers fans of the NAS and of connected expansion units from the QNAP private MIB and monitors their speed and status.
-            PL: Wykrywa wentylatory NAS-a i podłączonych jednostek rozszerzających z prywatnego MIB QNAP i monitoruje ich prędkość i status.
+            EN: Discovers fans of the NAS, of QM2 cards and of connected expansion units from Fans: Raw data (legacy NAS-MIB) and monitors their speed and status. Fan names show the enclosure model, e.g. Fan 2 (QM2-2P-244A). The CPU fan of the TVS-473 is not available over SNMP (QTS 5.2, checked 2026-11-30).
+            PL: Wykrywa wentylatory NAS-a, kart QM2 i podłączonych jednostek rozszerzających z Fans: Raw data (starszy NAS-MIB) i monitoruje ich prędkość i status. Nazwy wentylatorów pokazują model obudowy, np. Fan 2 (QM2-2P-244A). Wentylator procesora TVS-473 nie jest dostępny przez SNMP (QTS 5.2, sprawdzone 30.11.2026).
           item_prototypes:
             - uuid: b571658ed5234097a9962677f2fe0c3b
-              name: 'Fan {#FANID}: Speed'
+              name: 'Fan {#FANID} ({#FANENC}): Speed'
               type: SNMP_AGENT
               snmp_oid: '1.3.6.1.4.1.24681.1.4.1.1.1.1.2.2.1.5.{#SNMPINDEX}'
               key: 'qnap.fan.speed[{#FANID}]'
               delay: 5m
               units: RPM
               description: |
-                EN: Speed of fan {#FANID} in RPM; the number is extracted from the text value in preprocessing. Below {$FAN.SPEED.MIN} RPM the fan is treated as stopped.
-                PL: Prędkość wentylatora {#FANID} w RPM; liczba jest wyciągana z wartości tekstowej w preprocessingu. Poniżej {$FAN.SPEED.MIN} RPM wentylator jest uznawany za zatrzymany.
+                EN: Speed of fan {#FANID} in enclosure {#FANENC} in RPM. {#FANID} is the row number in the SNMP fan table, not a physical fan number (TVS-473: Fan 1 = system fan, Fan 2 = QM2 card fan; the CPU fan is not available over SNMP). QTS 5.2 reports an integer; preprocessing keeps the leading digits. Below {$FAN.SPEED.MIN:"{#FANID}"} RPM for 15 minutes the fan is treated as stopped.
+                PL: Prędkość wentylatora {#FANID} w obudowie {#FANENC} w RPM. {#FANID} to numer wiersza tabeli wentylatorów SNMP, nie fizyczny numer wentylatora (TVS-473: Fan 1 = wentylator systemowy, Fan 2 = wentylator karty QM2; wentylator procesora nie jest dostępny przez SNMP). QTS 5.2 podaje liczbę całkowitą; preprocessing zostawia cyfry z początku. Poniżej {$FAN.SPEED.MIN:"{#FANID}"} RPM przez 15 minut wentylator jest uznawany za zatrzymany.
               preprocessing:
                 - type: REGEX
                   parameters:
@@ -1883,18 +1941,18 @@ zabbix_export:
                   value: speed
               trigger_prototypes:
                 - uuid: 37c40358379b4367a3cb2bc74f130935
-                  expression: 'last(/SNMP QNAP TVS-473e/qnap.fan.speed[{#FANID}])<{$FAN.SPEED.MIN}'
-                  name: 'Fan {#FANID}: Speed is too low or stopped ({ITEM.VALUE1}) on {HOST.NAME}'
+                  expression: 'max(/SNMP QNAP TVS-473e/qnap.fan.speed[{#FANID}],15m)<{$FAN.SPEED.MIN:"{#FANID}"}'
+                  name: 'Fan {#FANID} ({#FANENC}): Speed is too low or stopped on {HOST.NAME}'
                   opdata: 'Current speed: {ITEM.LASTVALUE1}'
                   url_name: 'Open QTS'
                   url: '{$QNAP.WEB.SCHEME}://{HOST.CONN}:{$QNAP.WEB.PORT}/'
                   priority: HIGH
                   description: |
-                    EN: Fan {#FANID} is running below {$FAN.SPEED.MIN} RPM or has stopped. Check the fan and clean the dust; a stopped fan quickly raises the drive and system temperature.
-                    PL: Wentylator {#FANID} obraca się wolniej niż {$FAN.SPEED.MIN} RPM albo stanął. Sprawdź wentylator i usuń kurz; zatrzymany wentylator szybko podnosi temperaturę dysków i systemu.
+                    EN: Fan {#FANID} in enclosure {#FANENC} has been running below {$FAN.SPEED.MIN:"{#FANID}"} RPM for 15 minutes or has stopped. Check the fan and clean the dust; a stopped fan quickly raises the drive and system temperature. The problem closes at the first reading above the threshold.
+                    PL: Wentylator {#FANID} w obudowie {#FANENC} od 15 minut obraca się wolniej niż {$FAN.SPEED.MIN:"{#FANID}"} RPM albo stanął. Sprawdź wentylator i usuń kurz; zatrzymany wentylator szybko podnosi temperaturę dysków i systemu. Problem zamyka się przy pierwszym odczycie powyżej progu.
                   manual_close: 'YES'
                   dependencies:
-                    - name: 'Fan {#FANID}: System reports failure on {HOST.NAME}'
+                    - name: 'Fan {#FANID} ({#FANENC}): System reports failure on {HOST.NAME}'
                       expression: 'last(/SNMP QNAP TVS-473e/qnap.fan.status[{#FANID}])<>0'
                   tags:
                     - tag: component
@@ -1903,7 +1961,7 @@ zabbix_export:
                       value: health
                 - uuid: d3618d9029cd44ebab5098333b00439c
                   expression: 'nodata(/SNMP QNAP TVS-473e/qnap.fan.speed[{#FANID}],30m)=1'
-                  name: 'Fan {#FANID}: Speed sensor is not responding (No data) on {HOST.NAME}'
+                  name: 'Fan {#FANID} ({#FANENC}): Speed sensor is not responding (No data) on {HOST.NAME}'
                   priority: AVERAGE
                   description: |
                     EN: No fan speed (RPM) data received for 30 minutes. The cooling control module has stopped reporting readings, risking hardware overheating.
@@ -1920,17 +1978,21 @@ zabbix_export:
                     - tag: scope
                       value: availability
             - uuid: 0cb6bbef4fe249bd9f029ef8d2d9b530
-              name: 'Fan {#FANID}: Status code'
+              name: 'Fan {#FANID} ({#FANENC}): Status code'
               type: SNMP_AGENT
               snmp_oid: '1.3.6.1.4.1.24681.1.4.1.1.1.1.2.2.1.4.{#SNMPINDEX}'
               key: 'qnap.fan.status[{#FANID}]'
               delay: 5m
               value_type: FLOAT
               description: |
-                EN: Status of fan {#FANID} reported by QTS: 0 = OK, -1 = Fail.
-                PL: Status wentylatora {#FANID} raportowany przez QTS: 0 = OK, -1 = Fail.
+                EN: Status of fan {#FANID} in enclosure {#FANENC} reported by QTS: 0 = OK, -1 = Fail. {#FANID} is the row number in the SNMP fan table, not a physical fan number.
+                PL: Status wentylatora {#FANID} w obudowie {#FANENC} raportowany przez QTS: 0 = OK, -1 = Fail. {#FANID} to numer wiersza tabeli wentylatorów SNMP, nie fizyczny numer wentylatora.
               valuemap:
                 name: 'QNAP Fan Status'
+              preprocessing:
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 1h
               tags:
                 - tag: component
                   value: fan
@@ -1939,7 +2001,7 @@ zabbix_export:
               trigger_prototypes:
                 - uuid: b6e3541babfc4312851a2ec13439d952
                   expression: 'last(/SNMP QNAP TVS-473e/qnap.fan.status[{#FANID}])<>0'
-                  name: 'Fan {#FANID}: System reports failure on {HOST.NAME}'
+                  name: 'Fan {#FANID} ({#FANENC}): System reports failure on {HOST.NAME}'
                   opdata: 'Status code: {ITEM.LASTVALUE}'
                   url_name: 'Open QTS'
                   url: '{$QNAP.WEB.SCHEME}://{HOST.CONN}:{$QNAP.WEB.PORT}/'
@@ -1955,7 +2017,7 @@ zabbix_export:
                       value: health
           graph_prototypes:
             - uuid: 2b8075bcb1ed4c03a116dfa5b85a6ab5
-              name: 'Fan {#FANID}: Speed'
+              name: 'Fan {#FANID} ({#FANENC}): Speed'
               width: '600'
               yaxismax: '0'
               show_work_period: 'NO'
@@ -1965,6 +2027,8 @@ zabbix_export:
                   item:
                     host: 'SNMP QNAP TVS-473e'
                     key: 'qnap.fan.speed[{#FANID}]'
+          master_item:
+            key: qnap.fan.walk
         - uuid: f3b4873c81be4f1f86679ce15ab11379
           name: 'Storage Pool Discovery'
           type: SNMP_AGENT
@@ -2411,6 +2475,176 @@ zabbix_export:
               path: $.attr
             - lld_macro: '{#SMARTDEV}'
               path: $.dev
+        - uuid: 850e19bc3dae4f6eae331ae3a2c4cabe
+          name: 'SMART NVMe Health Discovery'
+          type: DEPENDENT
+          key: qnap.smart.nvme.health.discovery
+          filter:
+            conditions:
+              - macro: '{#SMARTATTR}'
+                value: '^Available Spare$'
+          lifetime: 30d
+          description: |
+            EN: Discovers every NVMe drive from the QTS-MIB SMART table (one Available Spare row per drive) and creates items for its available spare and unsafe shutdown count. Drives are named by Linux device (/dev/nvmeXn1), not by slot.
+            PL: Wykrywa każdy dysk NVMe z tabeli SMART QTS-MIB (jeden wiersz Available Spare na dysk) i tworzy itemy zapasu komórek i licznika nieczystych wyłączeń. Dyski są nazwane według urządzenia Linux (/dev/nvmeXn1), nie slotu.
+          item_prototypes:
+            - uuid: 0707d91603d94c379df9aea3355b0591
+              name: '{#SMARTDEV}: Available spare'
+              type: DEPENDENT
+              key: 'qnap.smart.nvme.spare["{#SMARTDEV}"]'
+              history: 90d
+              units: '%'
+              description: |
+                EN: Available spare of NVMe drive {#SMARTDEV} in percent (SMART Available Spare): the reserve of cells used to replace worn ones. A new drive reports 100%. Warning below {$SMART.NVME.SPARE.WARN}%.
+                PL: Zapas komórek dysku NVMe {#SMARTDEV} w procentach (SMART Available Spare): rezerwa komórek do zastępowania zużytych. Nowy dysk ma 100%. Warning poniżej {$SMART.NVME.SPARE.WARN}%.
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$[?(@.dev == ''{#SMARTDEV}'' && @.attr == ''Available Spare'')].raw.first()'
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 1d
+              master_item:
+                key: qnap.smart.walk
+              tags:
+                - tag: component
+                  value: disk
+                - tag: scope
+                  value: health
+              trigger_prototypes:
+                - uuid: 9c93856a39b3463fb3945617f36b405c
+                  expression: 'last(/SNMP QNAP TVS-473e/qnap.smart.nvme.spare["{#SMARTDEV}"])<{$SMART.NVME.SPARE.WARN}'
+                  name: '{#SMARTDEV}: NVMe available spare is low on {HOST.NAME}'
+                  opdata: 'Available spare: {ITEM.LASTVALUE1}'
+                  url_name: 'Open QTS'
+                  url: '{$QNAP.WEB.SCHEME}://{HOST.CONN}:{$QNAP.WEB.PORT}/'
+                  priority: WARNING
+                  description: |
+                    EN: NVMe drive {#SMARTDEV} has less than {$SMART.NVME.SPARE.WARN}% of spare cells left. The drive keeps working, but it is wearing out; plan a replacement. When the spare falls below the manufacturer's threshold, the drive also raises a SMART critical warning.
+                    PL: Dyskowi NVMe {#SMARTDEV} zostało mniej niż {$SMART.NVME.SPARE.WARN}% zapasowych komórek. Dysk działa dalej, ale się zużywa; zaplanuj wymianę. Gdy zapas spadnie poniżej progu producenta, dysk zgłosi też krytyczne ostrzeżenie SMART.
+                  tags:
+                    - tag: component
+                      value: disk
+                    - tag: scope
+                      value: health
+            - uuid: a587fa2c4d29425a87810fb25da19e15
+              name: '{#SMARTDEV}: Unsafe shutdowns'
+              type: DEPENDENT
+              key: 'qnap.smart.nvme.unsafe["{#SMARTDEV}"]'
+              history: 90d
+              description: |
+                EN: Number of unsafe shutdowns of NVMe drive {#SMARTDEV} (SMART Unsafe Shutdowns): power was lost before the drive was shut down properly. Every increase raises a Warning problem.
+                PL: Liczba nieczystych wyłączeń dysku NVMe {#SMARTDEV} (SMART Unsafe Shutdowns): zasilanie zniknęło, zanim dysk został poprawnie wyłączony. Każdy wzrost daje problem Warning.
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$[?(@.dev == ''{#SMARTDEV}'' && @.attr == ''Unsafe Shutdowns'')].raw.first()'
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 1d
+              master_item:
+                key: qnap.smart.walk
+              tags:
+                - tag: component
+                  value: disk
+                - tag: scope
+                  value: health
+              trigger_prototypes:
+                - uuid: 511e0c97f8554ca889548d9fc3078c7e
+                  expression: 'last(/SNMP QNAP TVS-473e/qnap.smart.nvme.unsafe["{#SMARTDEV}"],#1)>last(/SNMP QNAP TVS-473e/qnap.smart.nvme.unsafe["{#SMARTDEV}"],#2)'
+                  recovery_mode: NONE
+                  name: '{#SMARTDEV}: NVMe unsafe shutdown detected on {HOST.NAME}'
+                  opdata: 'Unsafe shutdowns: {ITEM.LASTVALUE1}'
+                  url_name: 'Open QTS'
+                  url: '{$QNAP.WEB.SCHEME}://{HOST.CONN}:{$QNAP.WEB.PORT}/'
+                  priority: WARNING
+                  description: |
+                    EN: The unsafe shutdown count of NVMe drive {#SMARTDEV} has grown: the NAS lost power or was switched off without a proper shutdown. Check the UPS and the QTS system log for that time. Usually all NVMe drives report it at once. Close the problem manually after review.
+                    PL: Wzrósł licznik nieczystych wyłączeń dysku NVMe {#SMARTDEV}: NAS stracił zasilanie albo został wyłączony bez poprawnego zamknięcia. Sprawdź UPS i dziennik systemowy QTS z tego czasu. Zwykle zgłaszają to naraz wszystkie dyski NVMe. Zamknij problem ręcznie po sprawdzeniu.
+                  type: MULTIPLE
+                  manual_close: 'YES'
+                  tags:
+                    - tag: component
+                      value: disk
+                    - tag: scope
+                      value: health
+          master_item:
+            key: qnap.smart.walk
+          lld_macro_paths:
+            - lld_macro: '{#SMARTATTR}'
+              path: $.attr
+            - lld_macro: '{#SMARTDEV}'
+              path: $.dev
+        - uuid: 50b774137e6547bca7049fb30640bbc2
+          name: 'SMART Power-On Hours Discovery'
+          type: DEPENDENT
+          key: qnap.smart.poweron.discovery
+          filter:
+            conditions:
+              - macro: '{#SMARTATTR}'
+                value: '^(Power-On_Hours|Power_On_Hours|Power On Hours)$'
+          lifetime: 30d
+          description: |
+            EN: Discovers the power-on time of every drive from the QTS-MIB SMART table (Power-On_Hours on HDD, Power On Hours on NVMe). Used to plan the replacement of old drives. Drives are named by Linux device (/dev/sdX, /dev/nvmeXn1), not by slot.
+            PL: Wykrywa czas pracy każdego dysku z tabeli SMART QTS-MIB (Power-On_Hours w HDD, Power On Hours w NVMe). Służy do planowania wymiany starych dysków. Dyski są nazwane według urządzenia Linux (/dev/sdX, /dev/nvmeXn1), nie slotu.
+          item_prototypes:
+            - uuid: b5c1443bc2b14a75b931e4f91e5c68be
+              name: '{#SMARTDEV}: Power-on time'
+              type: DEPENDENT
+              key: 'qnap.smart.poweron["{#SMARTDEV}"]'
+              history: 90d
+              units: s
+              description: |
+                EN: Power-on time of drive {#SMARTDEV} (SMART attribute {#SMARTATTR}), converted from hours to seconds. Seagate packs this value (smartctl format msec24hour32); only the lower 32 bits, the hours, are used. Information problem above {$SMART.POWERON.INFO} s.
+                PL: Czas pracy dysku {#SMARTDEV} (atrybut SMART {#SMARTATTR}), zamieniony z godzin na sekundy. Seagate pakuje tę wartość (format smartctl msec24hour32); używane są tylko dolne 32 bity, czyli godziny. Problem Information powyżej {$SMART.POWERON.INFO} s.
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$[?(@.dev == ''{#SMARTDEV}'' && @.attr == ''{#SMARTATTR}'')].raw.first()'
+                - type: JAVASCRIPT
+                  parameters:
+                    - |
+                      var v = parseFloat(value);
+                      if (isNaN(v)) {
+                          throw 'Power-on hours is not a number: ' + value;
+                      }
+                      return v % 4294967296;
+                - type: MULTIPLIER
+                  parameters:
+                    - '3600'
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 1d
+              master_item:
+                key: qnap.smart.walk
+              tags:
+                - tag: component
+                  value: disk
+                - tag: scope
+                  value: health
+              trigger_prototypes:
+                - uuid: 5c10a4fdbf0245789000f4923ee8cead
+                  expression: 'last(/SNMP QNAP TVS-473e/qnap.smart.poweron["{#SMARTDEV}"])>={$SMART.POWERON.INFO}'
+                  name: '{#SMARTDEV}: Drive power-on time is long on {HOST.NAME}'
+                  opdata: 'Power-on time: {ITEM.LASTVALUE1}'
+                  url_name: 'Open QTS'
+                  url: '{$QNAP.WEB.SCHEME}://{HOST.CONN}:{$QNAP.WEB.PORT}/'
+                  priority: INFO
+                  description: |
+                    EN: Drive {#SMARTDEV} has been powered on for at least {$SMART.POWERON.INFO} seconds (7 years by default). Age alone is not a reason to replace a drive: a failing drive shows up in the SMART error counters, which raise their own problems. Check those counters and that the backup of its RAID group is current, and include the drive in the replacement plan; drives of the same age in one RAID group are best replaced together. The problem stays open until the drive is replaced; acknowledge it after review.
+                    PL: Dysk {#SMARTDEV} pracuje co najmniej {$SMART.POWERON.INFO} sekund (domyślnie 7 lat). Sam wiek nie jest powodem do wymiany dysku: psujący się dysk widać w licznikach błędów SMART, które mają własne problemy. Sprawdź te liczniki i aktualność kopii zapasowej jego grupy RAID i uwzględnij dysk w planie wymian; dyski w tym samym wieku w jednej grupie RAID najlepiej wymieniać razem. Problem zostaje otwarty do wymiany dysku; po sprawdzeniu oznacz go jako potwierdzony (Acknowledge).
+                  tags:
+                    - tag: component
+                      value: disk
+                    - tag: scope
+                      value: health
+          master_item:
+            key: qnap.smart.walk
+          lld_macro_paths:
+            - lld_macro: '{#SMARTATTR}'
+              path: $.attr
+            - lld_macro: '{#SMARTDEV}'
+              path: $.dev
         - uuid: b02dae3603c04bb093be8f3048258474
           name: 'SMART Reallocated Sectors Discovery'
           type: DEPENDENT
@@ -2482,7 +2716,6 @@ zabbix_export:
               - macro: '{#USBENC}'
                 value: '{$QNAP.DRIVE.ENC.USB}'
           lifetime: 365d
-          enabled_lifetime_type: DISABLE_NEVER
           description: |
             EN: Discovers USB drives connected to the NAS from the QTS drive table (enclosure ID in {$QNAP.DRIVE.ENC.USB}) and reads their serial number and model, to identify a drive. The port number comes from the slot column of the QTS-MIB drive table (verified 2026-11-27: slot 4 = USB port 4). No SMART alerting: QTS reports SMART of a USB drive as Abnormal when the drive does not support it. Items of a disconnected drive are kept for 365 days.
             PL: Wykrywa dyski USB podłączone do NAS-a z tabeli dysków QTS (ID jednostki w {$QNAP.DRIVE.ENC.USB}) i odczytuje ich numer seryjny i model, żeby rozpoznać dysk. Numer portu pochodzi z kolumny slotu tabeli dysków QTS-MIB (sprawdzone 27.11.2026: slot 4 = port USB 4). Bez alarmu SMART: QTS raportuje SMART dysku USB jako Abnormal, gdy dysk go nie obsługuje. Itemy odłączonego dysku są trzymane przez 365 dni.
@@ -2774,7 +3007,7 @@ zabbix_export:
           description: 'EN: Low free space threshold for external USB/eSATA drives (%). PL: Próg małej ilości wolnego miejsca na dyskach zewnętrznych USB/eSATA (%).'
         - macro: '{$FAN.SPEED.MIN}'
           value: '200'
-          description: 'EN: Minimum fan speed (RPM); below it the fan is treated as stopped. PL: Minimalna prędkość wentylatora (RPM); poniżej niej wentylator jest uznawany za zatrzymany.'
+          description: 'EN: Minimum fan speed (RPM); below it for 15 minutes the fan is treated as stopped. Can be set per fan with a context macro, e.g. {$FAN.SPEED.MIN:"2"} for Fan 2. PL: Minimalna prędkość wentylatora (RPM); poniżej niej przez 15 minut wentylator jest uznawany za zatrzymany. Można ustawić osobno dla wentylatora makrem z kontekstem, np. {$FAN.SPEED.MIN:"2"} dla Fan 2.'
         - macro: '{$ICMP_LOSS_WARN}'
           value: '20'
           description: 'EN: ICMP packet loss warning threshold (%). PL: Próg ostrzeżenia o stracie pakietów ICMP (%).'
@@ -2820,9 +3053,15 @@ zabbix_export:
         - macro: '{$QNAP.WEB.SCHEME}'
           value: http
           description: 'EN: Scheme of the QTS web interface (http or https), used in the "Open QTS" link of triggers. PL: Protokół interfejsu WWW QTS (http albo https), używany w linku "Open QTS" w triggerach.'
+        - macro: '{$SMART.NVME.SPARE.WARN}'
+          value: '50'
+          description: 'EN: Available spare (%) of an NVMe drive below which a Warning problem is raised. PL: Zapas komórek (%) dysku NVMe, poniżej którego powstaje problem Warning.'
         - macro: '{$SMART.NVME.USED.WARN}'
           value: '80'
           description: 'EN: NVMe wear warning threshold (%, SMART Percentage Used). PL: Próg ostrzeżenia o zużyciu dysku NVMe (%, SMART Percentage Used).'
+        - macro: '{$SMART.POWERON.INFO}'
+          value: '220752000'
+          description: 'EN: Drive power-on time (seconds) above which an Information problem is raised; 220752000 s = 7 years. PL: Czas pracy dysku (sekundy), powyżej którego powstaje problem Information; 220752000 s = 7 lat.'
         - macro: '{$TEMP.CPU.CRIT}'
           value: '85'
           description: 'EN: Critical CPU temperature (°C). Above it the CPU may throttle.  PL: Krytyczna temperatura procesora (°C). Powyżej niej procesor może ograniczać wydajność.'
@@ -3739,6 +3978,54 @@ zabbix_export:
                       name: show_column_header
                       value: '0'
                 - type: topitems
+                  name: 'Drive age and NVMe health'
+                  'y': '12'
+                  width: '72'
+                  height: '10'
+                  fields:
+                    - type: INTEGER
+                      name: columns.0.decimal_places
+                      value: '0'
+                    - type: STRING
+                      name: columns.0.items.0
+                      value: '/dev/*: Power-on time'
+                    - type: STRING
+                      name: columns.0.thresholds.0.color
+                      value: FBC02D
+                    - type: STRING
+                      name: columns.0.thresholds.0.threshold
+                      value: '157680000'
+                    - type: STRING
+                      name: columns.0.thresholds.1.color
+                      value: FB8C00
+                    - type: STRING
+                      name: columns.0.thresholds.1.threshold
+                      value: '220752000'
+                    - type: INTEGER
+                      name: columns.1.decimal_places
+                      value: '0'
+                    - type: STRING
+                      name: columns.1.items.0
+                      value: '/dev/*: Available spare'
+                    - type: INTEGER
+                      name: columns.2.decimal_places
+                      value: '0'
+                    - type: STRING
+                      name: columns.2.items.0
+                      value: '/dev/*: Unsafe shutdowns'
+                    - type: INTEGER
+                      name: item_ordering_limit
+                      value: '100'
+                    - type: INTEGER
+                      name: item_ordering_order_by
+                      value: '2'
+                    - type: INTEGER
+                      name: layout
+                      value: '1'
+                    - type: INTEGER
+                      name: show_column_header
+                      value: '0'
+                - type: topitems
                   name: 'Reallocated sectors and NVMe wear'
                   x: '27'
                   width: '45'
@@ -4475,7 +4762,7 @@ zabbix_export:
                       name: graphid.0
                       value:
                         host: 'SNMP QNAP TVS-473e'
-                        name: 'Fan {#FANID}: Speed'
+                        name: 'Fan {#FANID} ({#FANENC}): Speed'
                     - type: STRING
                       name: reference
                       value: JCTCS

@@ -4,6 +4,53 @@
 
 ## 🇬🇧 English Version
 
+### v4.4.0 – 2026-12-05
+
+**Zabbix Version:** 8.0
+
+Minor release. Nothing from 4.3.0 is removed and no item key is renamed; five temperature triggers lose the value in their name (expressions unchanged), import over 4.3.0 keeps history. Two USB discovery rules change *Disable lost resources*; fan discovery becomes a dependent rule with enclosure names (item keys and history kept).
+
+#### ✨ Added
+
+- **SMART Power-On Hours Discovery** (`qnap.smart.poweron.discovery`, dependent on *SMART attributes: Raw data*, filter `{#SMARTATTR}` matches `^(Power-On_Hours|Power_On_Hours|Power On Hours)$`, lifetime 30d):
+  - item prototype **{#SMARTDEV}: Power-on time** (`qnap.smart.poweron["{#SMARTDEV}"]`, units `s`, history 90d): JSONPath, JavaScript `v % 4294967296` (lower 32 bits = hours; Seagate packs the value, smartctl format `msec24hour32` – TS-251 `/dev/sda` raw 234415020113585 = 65201 h), multiplier 3600, discard unchanged with heartbeat 1d;
+  - trigger prototype **{#SMARTDEV}: Drive power-on time is long** (Information, `last()>={$SMART.POWERON.INFO}`, no manual close, *Open QTS* link, tags `component: disk`, `scope: health`).
+- **SMART NVMe Health Discovery** (`qnap.smart.nvme.health.discovery`, dependent, filter `^Available Spare$` – one row per NVMe drive, lifetime 30d):
+  - **{#SMARTDEV}: Available spare** (`qnap.smart.nvme.spare["{#SMARTDEV}"]`, %, history 90d, JSONPath on `Available Spare`, discard unchanged 1d); trigger **NVMe available spare is low** (Warning, `last()<{$SMART.NVME.SPARE.WARN}`, no manual close);
+  - **{#SMARTDEV}: Unsafe shutdowns** (`qnap.smart.nvme.unsafe["{#SMARTDEV}"]`, history 90d, JSONPath on `Unsafe Shutdowns`, discard unchanged 1d); trigger **NVMe unsafe shutdown detected** (Warning, `last(#1)>last(#2)`, OK event generation *None*, *Multiple*, manual close).
+- Macros `{$SMART.POWERON.INFO}` (220752000 s = 7 years) and `{$SMART.NVME.SPARE.WARN}` (50).
+- **Fans: Raw data** (`qnap.fan.walk`) – SNMP `walk[]` of the legacy NAS-MIB fan enclosure column `1.3.6.1.4.1.24681.1.4.1.1.1.1.2.2.1.3` and enclosure ID and model `1.3.6.1.4.1.24681.1.4.1.1.1.1.1.2.1.2/.3`, every 1h, history 1d, tags `component: fan`, `scope: health`; JavaScript joins fans to enclosures by enclosure ID and returns LLD rows `{#SNMPINDEX}`, `{#FANID}` (row number, as before) and `{#FANENC}` (enclosure model; `enclosure N` when unknown). Verified 2026-11-30: TVS-473e – `TVS-473`, `QM2-2P-244A`; TS-251 – `TS-251`.
+- Verified 2026-11-30: TVS-473e – 6 *Power-on time* items (`sda`, `sdc`, `sdd` about 7 years, `sdb` 3 months, `nvme0n1`/`nvme1n1` about 2 years 5 months), 2 × *Available spare* (100 %) and *Unsafe shutdowns* (3); TS-251 – 2 *Power-on time* items (`sda` about 7 years 5 months, `sdb` about 2 years 1 month), no NVMe.
+
+#### 🔧 Changed
+
+- *Fan Discovery (System and Expansion)*: type SNMP agent → **Dependent item** on *Fans: Raw data* (same key `qnap.fan.discovery.all`); item, trigger and graph prototype names `Fan {#FANID} ({#FANENC}): …`. Item keys unchanged – the existing items were taken over with their IDs and history (TVS-473e *Fan 1: Speed* itemid 70018 before and after, 2026-11-30). On TVS-473e Fan 1 = system fan, Fan 2 = QM2 card fan (compared with QTS 2026-11-30).
+- *Speed is too low or stopped*: `max(…qnap.fan.speed[{#FANID}],15m)<{$FAN.SPEED.MIN:"{#FANID}"}` (was `last()<{$FAN.SPEED.MIN}`); `({ITEM.VALUE1})` removed from the name (speed is in operational data). Tested 2026-11-30 with host macro `{$FAN.SPEED.MIN:"1"}` = 5000: problem only for Fan 1 at 19:00:36, resolved by itself at 19:06:58 after the macro was removed at 19:03.
+- *Fan N: Status code*: discard unchanged with heartbeat 1h.
+- *CPU Core N: Usage*: update interval 1m → 5m; description explains that QTS calculates the cores differently from *CPU usage* (TVS-473e 2026-11-30, one hour: cores avg 56–75 %, CPU usage avg 49.5 %, same curve).
+- Descriptions of the fan items, the speed trigger, the rule and `{$FAN.SPEED.MIN}` updated (row number, enclosure, 15 minutes, context).
+- *External Drive Discovery (USB/eSATA)* and *USB Drive Hardware Discovery*: *Disable lost resources* *Never* → *Immediately* (*Delete lost resources* stays 365d). Verified 2026-11-30 on TVS-473e: items of the removed stick were disabled; after re-connecting (rear port 4) Zabbix enabled the same items (same item IDs) and renamed them to the new port.
+- Trigger **CPU temperature is high** and **System temperature is high** (disabled): name without `({ITEM.VALUE1})`, operational data `Current: {ITEM.LASTVALUE1}`.
+- *System Component Discovery*, trigger prototype **{#COMPNAME}: Temperature is high**: name without `({ITEM.VALUE1})`, operational data `Current: {ITEM.LASTVALUE1}`.
+- *Physical Drive Discovery*, trigger prototypes **{#DRIVESLOT}: Temperature is critical** and **{#DRIVESLOT}: Temperature is high**: names without `({ITEM.VALUE1})`, operational data `Current: {ITEM.LASTVALUE1}`; the dependency *high* → *critical* is kept.
+- *Disk Performance Discovery*, item prototype **{volume}: IOPS**: units `IOPS` (was empty).
+- Verified on TVS-473e 2026-12-05 with host macros: `{$TEMP.CPU.CRIT}` = 30 – Warning *CPU temperature is high*, `Current: 60 °C`, 16:40:13, resolved 16:41:13 after the macro was removed; `{$TEMP.SYSTEM.CRIT}` = 30 – one Warning *TVS-473: Temperature is high*, `Current: 43 °C`, 16:46:56, resolved 16:56:56, no problem for QM2-2P-244A; `{$TEMP.DISK.CRIT:"HDD1"}` = 30 – High *HDD1: Temperature is critical*, `Current: 36 °C`, 17:17:40, resolved 17:27:40 after the macro was removed; `{$TEMP.DISK.WARN:"HDD1"}` = 30 – Warning *HDD1: Temperature is high*, `Current: 36 °C`, resolved 17:37:40 after the macro was removed. With both HDD1 macros set at once (16:57:40) both problems were raised in the same second – the dependency *high* → *critical* does not hold back *high* when both change on the same value. *Docker_Data (Pool 2): IOPS* = `1 IOPS` in *Latest data* (16:32).
+
+#### 📊 Dashboard
+
+- *Hardware Health*: the fan speed graph prototype widget follows the renamed prototype `Fan {#FANID} ({#FANENC}): Speed`.
+- *Storage: SMART*: third *Top items* widget **Drive age and NVMe health** (x 0, y 12, width 72, height 10, widget header shown, no column header, sorted by item name, limit 100): `/dev/*: Power-on time` (yellow `FBC02D` from 157680000 = 5 years, orange `FB8C00` from 220752000 = 7 years), `/dev/*: Available spare`, `/dev/*: Unsafe shutdowns`.
+
+#### ℹ️ Design notes
+
+- Drive age is Information only, with one threshold (7 years); a two-level age alarm (Information 5 years, Warning 7 years) was tried in the test version and dropped (2026-11-30): age alone is not a reason to replace a drive.
+- The CPU fan of the TVS-473 (shown by QTS) is not in any SNMP table (NAS-MIB and QTS-MIB, 2026-11-30), so it has no item; only *CPU temperature is high* protects it indirectly.
+- State triggers (*Drive power-on time is long*, *NVMe available spare is low*) have no manual close: the value is read every hour, and a manually closed problem would come back with the next value.
+- *Ethernet Interface Discovery* keeps `^eth[0-3]$`: on TVS-473e `eth4` (ifIndex 6) is down with ifHighSpeed 0, and QTS shows four adapters (Intel I211), all connected (2026-11-30). `ifDescr` = interface name and `ifAlias` is empty, so the NIC model cannot be shown.
+- Not changed after review: intervals, the remaining SMART attributes (NVMe *Data Units Written* was considered and dropped), `walk[]` conversion of SNMP rules, item keys by `{#SNMPINDEX}`.
+
+---
+
 ### v4.3.0 – 2026-11-30
 
 **Zabbix Version:** 8.0
@@ -263,6 +310,53 @@ Version 2.0.0 is a major overhaul of the alerting logic and polling performance.
 ---
 
 ## 🇵🇱 Polska Wersja
+
+### v4.4.0 – 05.12.2026
+
+**Wersja Zabbix:** 8.0
+
+Wydanie pomocnicze. Nic z 4.3.0 nie jest usuwane i żaden klucz itemu nie zmienia nazwy; pięć triggerów temperatury traci wartość w nazwie (wyrażenia bez zmian), import na 4.3.0 zachowuje historię. Dwie reguły odkrywania USB zmieniają *Disable lost resources*; odkrywanie wentylatorów staje się regułą zależną z nazwami obudów (klucze itemów i historia zostają).
+
+#### ✨ Dodano
+
+- **SMART Power-On Hours Discovery** (`qnap.smart.poweron.discovery`, zależna od *SMART attributes: Raw data*, filtr `{#SMARTATTR}` pasuje do `^(Power-On_Hours|Power_On_Hours|Power On Hours)$`, lifetime 30d):
+  - prototyp itemu **{#SMARTDEV}: Power-on time** (`qnap.smart.poweron["{#SMARTDEV}"]`, jednostka `s`, historia 90d): JSONPath, JavaScript `v % 4294967296` (dolne 32 bity = godziny; Seagate pakuje wartość, format smartctl `msec24hour32` – TS-251 `/dev/sda` surowo 234415020113585 = 65201 h), mnożnik 3600, discard unchanged z heartbeat 1d;
+  - prototyp triggera **{#SMARTDEV}: Drive power-on time is long** (Information, `last()>={$SMART.POWERON.INFO}`, bez ręcznego zamykania, link *Open QTS*, tagi `component: disk`, `scope: health`).
+- **SMART NVMe Health Discovery** (`qnap.smart.nvme.health.discovery`, zależna, filtr `^Available Spare$` – jeden wiersz na dysk NVMe, lifetime 30d):
+  - **{#SMARTDEV}: Available spare** (`qnap.smart.nvme.spare["{#SMARTDEV}"]`, %, historia 90d, JSONPath na `Available Spare`, discard unchanged 1d); trigger **NVMe available spare is low** (Warning, `last()<{$SMART.NVME.SPARE.WARN}`, bez ręcznego zamykania);
+  - **{#SMARTDEV}: Unsafe shutdowns** (`qnap.smart.nvme.unsafe["{#SMARTDEV}"]`, historia 90d, JSONPath na `Unsafe Shutdowns`, discard unchanged 1d); trigger **NVMe unsafe shutdown detected** (Warning, `last(#1)>last(#2)`, OK event generation *None*, *Multiple*, ręczne zamykanie).
+- Makra `{$SMART.POWERON.INFO}` (220752000 s = 7 lat) i `{$SMART.NVME.SPARE.WARN}` (50).
+- **Fans: Raw data** (`qnap.fan.walk`) – SNMP `walk[]` kolumny obudowy w tabeli wentylatorów starszego NAS-MIB `1.3.6.1.4.1.24681.1.4.1.1.1.1.2.2.1.3` oraz ID i modelu obudowy `1.3.6.1.4.1.24681.1.4.1.1.1.1.1.2.1.2/.3`, co 1h, historia 1d, tagi `component: fan`, `scope: health`; JavaScript łączy wentylatory z obudowami po ID obudowy i zwraca wiersze LLD `{#SNMPINDEX}`, `{#FANID}` (numer wiersza, jak wcześniej) i `{#FANENC}` (model obudowy; `enclosure N`, gdy nieznany). Sprawdzone 30.11.2026: TVS-473e – `TVS-473`, `QM2-2P-244A`; TS-251 – `TS-251`.
+- Sprawdzone 30.11.2026: TVS-473e – 6 itemów *Power-on time* (`sda`, `sdc`, `sdd` ok. 7 lat, `sdb` 3 miesiące, `nvme0n1`/`nvme1n1` ok. 2 lata 5 miesięcy), 2 × *Available spare* (100 %) i *Unsafe shutdowns* (3); TS-251 – 2 itemy *Power-on time* (`sda` ok. 7 lat 5 miesięcy, `sdb` ok. 2 lata 1 miesiąc), brak NVMe.
+
+#### 🔧 Zmieniono
+
+- *Fan Discovery (System and Expansion)*: typ SNMP agent → **Dependent item** od *Fans: Raw data* (ten sam klucz `qnap.fan.discovery.all`); nazwy prototypów itemów, triggerów i wykresu `Fan {#FANID} ({#FANENC}): …`. Klucze itemów bez zmian – istniejące itemy zostały przejęte z ID i historią (TVS-473e *Fan 1: Speed* itemid 70018 przed i po, 30.11.2026). Na TVS-473e Fan 1 = wentylator systemowy, Fan 2 = wentylator karty QM2 (porównane z QTS 30.11.2026).
+- *Speed is too low or stopped*: `max(…qnap.fan.speed[{#FANID}],15m)<{$FAN.SPEED.MIN:"{#FANID}"}` (było `last()<{$FAN.SPEED.MIN}`); `({ITEM.VALUE1})` usunięte z nazwy (prędkość jest w operational data). Sprawdzone 30.11.2026 makrem hosta `{$FAN.SPEED.MIN:"1"}` = 5000: problem tylko dla Fan 1 o 19:00:36, zamknięty sam o 19:06:58 po usunięciu makra o 19:03.
+- *Fan N: Status code*: discard unchanged z heartbeat 1h.
+- *CPU Core N: Usage*: interwał 1m → 5m; opis wyjaśnia, że QTS liczy rdzenie inaczej niż *CPU usage* (TVS-473e 30.11.2026, jedna godzina: rdzenie avg 56–75 %, CPU usage avg 49.5 %, ten sam kształt).
+- Opisy itemów wentylatorów, triggera prędkości, reguły i `{$FAN.SPEED.MIN}` zaktualizowane (numer wiersza, obudowa, 15 minut, kontekst).
+- *External Drive Discovery (USB/eSATA)* i *USB Drive Hardware Discovery*: *Disable lost resources* *Never* → *Immediately* (*Delete lost resources* bez zmian, 365d). Sprawdzone 30.11.2026 na TVS-473e: itemy wyjętego pendrive'a zostały wyłączone; po ponownym podłączeniu (tylny port 4) Zabbix włączył te same itemy (te same ID) i zmienił w nich nazwę portu.
+- Triggery **CPU temperature is high** i **System temperature is high** (wyłączony): nazwa bez `({ITEM.VALUE1})`, operational data `Current: {ITEM.LASTVALUE1}`.
+- *System Component Discovery*, prototyp triggera **{#COMPNAME}: Temperature is high**: nazwa bez `({ITEM.VALUE1})`, operational data `Current: {ITEM.LASTVALUE1}`.
+- *Physical Drive Discovery*, prototypy triggerów **{#DRIVESLOT}: Temperature is critical** i **{#DRIVESLOT}: Temperature is high**: nazwy bez `({ITEM.VALUE1})`, operational data `Current: {ITEM.LASTVALUE1}`; zależność *high* → *critical* zachowana.
+- *Disk Performance Discovery*, prototyp itemu **{volume}: IOPS**: jednostka `IOPS` (było puste).
+- Sprawdzone na TVS-473e 05.12.2026 makrami hosta: `{$TEMP.CPU.CRIT}` = 30 – Warning *CPU temperature is high*, `Current: 60 °C`, 16:40:13, zamknięty 16:41:13 po usunięciu makra; `{$TEMP.SYSTEM.CRIT}` = 30 – jeden Warning *TVS-473: Temperature is high*, `Current: 43 °C`, 16:46:56, zamknięty 16:56:56, brak problemu dla QM2-2P-244A; `{$TEMP.DISK.CRIT:"HDD1"}` = 30 – High *HDD1: Temperature is critical*, `Current: 36 °C`, 17:17:40, zamknięty 17:27:40 po usunięciu makra; `{$TEMP.DISK.WARN:"HDD1"}` = 30 – Warning *HDD1: Temperature is high*, `Current: 36 °C`, zamknięty 17:37:40 po usunięciu makra. Przy obu makrach HDD1 ustawionych naraz (16:57:40) oba problemy powstały w tej samej sekundzie – zależność *high* → *critical* nie wstrzymuje *high*, gdy oba zmieniają się przy tej samej wartości. *Docker_Data (Pool 2): IOPS* = `1 IOPS` w *Latest data* (16:32).
+
+#### 📊 Dashboard
+
+- *Hardware Health*: widget prototypu wykresu prędkości wentylatora wskazuje przemianowany prototyp `Fan {#FANID} ({#FANENC}): Speed`.
+- *Storage: SMART*: trzeci widget *Top items* **Drive age and NVMe health** (x 0, y 12, szerokość 72, wysokość 10, nagłówek widgetu widoczny, bez nagłówka kolumn, sortowanie po nazwie itemu, limit 100): `/dev/*: Power-on time` (żółte `FBC02D` od 157680000 = 5 lat, pomarańczowe `FB8C00` od 220752000 = 7 lat), `/dev/*: Available spare`, `/dev/*: Unsafe shutdowns`.
+
+#### ℹ️ Uwagi projektowe
+
+- Wiek dysku to tylko Information, z jednym progiem (7 lat); dwustopniowy alarm wieku (Information 5 lat, Warning 7 lat) był w wersji testowej i został porzucony (30.11.2026): sam wiek nie jest powodem do wymiany dysku.
+- Wentylator procesora TVS-473 (widoczny w QTS) nie występuje w żadnej tabeli SNMP (NAS-MIB i QTS-MIB, 30.11.2026), więc nie ma itemu; pośrednio chroni go tylko *CPU temperature is high*.
+- Triggery stanu (*Drive power-on time is long*, *NVMe available spare is low*) nie mają ręcznego zamykania: wartość jest czytana co godzinę, a ręcznie zamknięty problem wróciłby przy następnej wartości.
+- *Ethernet Interface Discovery* zostaje z `^eth[0-3]$`: na TVS-473e `eth4` (ifIndex 6) ma stan down i ifHighSpeed 0, a QTS pokazuje cztery adaptery (Intel I211), wszystkie podłączone (30.11.2026). `ifDescr` = nazwa interfejsu, `ifAlias` pusty, więc modelu karty nie da się pokazać.
+- Bez zmian po przeglądzie: interwały, pozostałe atrybuty SMART (NVMe *Data Units Written* rozważone i odrzucone), przejście reguł SNMP na `walk[]`, klucze itemów po `{#SNMPINDEX}`.
+
+---
 
 ### v4.3.0 – 30.11.2026
 
