@@ -4,6 +4,39 @@
 
 ## 🇬🇧 English Version
 
+### v4.5.0 – 2026-12-07
+
+**Zabbix Version:** 8.0
+
+Minor release. Nothing from 4.4.0 is removed and no item key, tag or trigger expression changes; import over 4.4.0 keeps history. One template trigger changes (*Firmware version has changed*).
+
+#### ✨ Added
+
+- *Storage Pool Discovery*: item prototype **Pool {#POOLID}: Status** (SNMP `1.3.6.1.4.1.55062.1.10.7.1.5.{#SNMPINDEX}`, every 5 minutes, *Discard unchanged with heartbeat* 10m, no trends), value map **QNAP Pool Status** (0 Ready, -1 Warning, -2 Not ready, -3 Error).
+- Trigger prototypes **Pool {#POOLID}: Status is Warning** (Warning, `=-1`), **Pool {#POOLID}: Status is critical (Not ready/Error)** (High, `<-1` or `>0`), **Pool {#POOLID}: Status is not responding (No data)** (Average, 30 minutes, depends on *Host is unavailable* and *No SNMP data collection*); Operational data `Status: {ITEM.LASTVALUE1}` on the first two.
+- Item **QTS applications: Raw data** (`walk[]` of applicationsTable columns 2, 3, 5, every hour, JavaScript → JSON list sorted by name) and macros **{$QNAP.APP.NAME.MATCHES}** (`.*`) and **{$QNAP.APP.NAME.NOT_MATCHES}** (`CHANGE_IF_NEEDED`).
+- Discovery rule **QTS Application Discovery** (dependent, `{#APPNAME}` → `$.name`, delete lost resources 30d): item prototype **App {#APPNAME}: Version** (text, 90d, *Discard unchanged with heartbeat* 1d) and trigger prototype **App {#APPNAME}: Version changed** (Information, OK event generation None, multiple problems, manual close, Operational data `Now: {ITEM.LASTVALUE1}`).
+- Item **Firmware: Upgrade available** (SNMP `1.3.6.1.4.1.55062.1.12.7.0`, every hour, *Discard unchanged with heartbeat* 1d, value map **QNAP Firmware Upgrade** 0 No, 1 Yes) and trigger **QTS firmware upgrade available** (Information, `=1`).
+
+#### 🔧 Changed
+
+- Trigger **Firmware version has changed**: Operational data `Previous version: {ITEM.VALUE2}, New version: {ITEM.VALUE1}` → `Now: {ITEM.LASTVALUE1}` (`{ITEM.VALUE2}` gave the current value, so both versions were the same); OK event generation *Expression* → *None* (it closed itself at the next stored value, after up to a day); new description. Expression unchanged.
+
+#### 🧪 Tests (TVS-473e and TS-251, QTS 5.2)
+
+- 2026-12-05: `snmpwalk` of the pool table (column 5 = 0 on all pools) and applicationsTable (21 and 19 applications); JavaScript checked offline on both outputs.
+- 2026-12-05: `firmwareUpgradeAvailable` = 1 on TS-251 (update pending), 0 on TVS-473e; *QTS firmware upgrade available* on TS-251 19:12:35, resolved 20:07:13 after the update to 5.2.11.3683.
+- 2026-12-06: *App ClamAV: Version changed* on TVS-473e at 18:17:20, `0.103.11.50` → `0.103.11.81` (real update).
+- 2026-12-06: pool status test on TVS-473e (JavaScript replacing the value): Warning 19:02, High and Warning resolved 19:09–19:12, High resolved 19:17; 2026-12-07 19:02:54 High on TS-251.
+
+#### ℹ️ Design notes
+
+- Application keys use the name (`qnap.app.version["{#APPNAME}"]`), not the SNMP index, which shifts when an application is uninstalled.
+- No "update available" for applications: column 5 (*latest version*) never showed a newer version, and differs between the two NAS for the same installed version (QsyncServer 5.0.0.11: 5.0.0.11 on TVS-473e, 5.0.0.9 on TS-251). Column 6 is a display permission, not a running state.
+- The new firmware number is not in SNMP (only `firmwareUpgradeAvailable` 0/1), so the trigger has no version.
+
+---
+
 ### v4.4.0 – 2026-12-05
 
 **Zabbix Version:** 8.0
@@ -310,6 +343,39 @@ Version 2.0.0 is a major overhaul of the alerting logic and polling performance.
 ---
 
 ## 🇵🇱 Polska Wersja
+
+### v4.5.0 – 07.12.2026
+
+**Wersja Zabbix:** 8.0
+
+Wydanie pomocnicze. Nic z 4.4.0 nie jest usuwane, żaden klucz itemu, tag ani wyrażenie triggera się nie zmienia; import na 4.4.0 zachowuje historię. Zmienia się jeden trigger szablonu (*Firmware version has changed*).
+
+#### ✨ Dodane
+
+- *Storage Pool Discovery*: prototyp itemu **Pool {#POOLID}: Status** (SNMP `1.3.6.1.4.1.55062.1.10.7.1.5.{#SNMPINDEX}`, co 5 minut, *Discard unchanged with heartbeat* 10m, bez trendów), mapa wartości **QNAP Pool Status** (0 Ready, -1 Warning, -2 Not ready, -3 Error).
+- Prototypy triggerów **Pool {#POOLID}: Status is Warning** (Warning, `=-1`), **Pool {#POOLID}: Status is critical (Not ready/Error)** (High, `<-1` albo `>0`), **Pool {#POOLID}: Status is not responding (No data)** (Average, 30 minut, zależy od *Host is unavailable* i *No SNMP data collection*); Operational data `Status: {ITEM.LASTVALUE1}` w dwóch pierwszych.
+- Item **QTS applications: Raw data** (`walk[]` kolumn 2, 3, 5 tabeli applicationsTable, co godzinę, JavaScript → lista JSON posortowana po nazwie) i makra **{$QNAP.APP.NAME.MATCHES}** (`.*`) oraz **{$QNAP.APP.NAME.NOT_MATCHES}** (`CHANGE_IF_NEEDED`).
+- Reguła **QTS Application Discovery** (zależna, `{#APPNAME}` → `$.name`, usuwanie utraconych po 30d): prototyp itemu **App {#APPNAME}: Version** (tekst, 90d, *Discard unchanged with heartbeat* 1d) i prototyp triggera **App {#APPNAME}: Version changed** (Information, OK event generation None, wiele problemów, zamykany ręcznie, Operational data `Now: {ITEM.LASTVALUE1}`).
+- Item **Firmware: Upgrade available** (SNMP `1.3.6.1.4.1.55062.1.12.7.0`, co godzinę, *Discard unchanged with heartbeat* 1d, mapa wartości **QNAP Firmware Upgrade** 0 No, 1 Yes) i trigger **QTS firmware upgrade available** (Information, `=1`).
+
+#### 🔧 Zmienione
+
+- Trigger **Firmware version has changed**: Operational data `Previous version: {ITEM.VALUE2}, New version: {ITEM.VALUE1}` → `Now: {ITEM.LASTVALUE1}` (`{ITEM.VALUE2}` dawał bieżącą wartość, więc obie wersje były takie same); OK event generation *Expression* → *None* (zamykał się sam przy następnej zapisanej wartości, nawet po dobie); nowy opis. Wyrażenie bez zmian.
+
+#### 🧪 Testy (TVS-473e i TS-251, QTS 5.2)
+
+- 05.12.2026: `snmpwalk` tabeli pul (kolumna 5 = 0 na wszystkich pulach) i applicationsTable (21 i 19 aplikacji); JavaScript sprawdzony poza Zabbixem na obu wynikach.
+- 05.12.2026: `firmwareUpgradeAvailable` = 1 na TS-251 (czekająca aktualizacja), 0 na TVS-473e; *QTS firmware upgrade available* na TS-251 19:12:35, zamknięty 20:07:13 po aktualizacji do 5.2.11.3683.
+- 06.12.2026: *App ClamAV: Version changed* na TVS-473e o 18:17:20, `0.103.11.50` → `0.103.11.81` (prawdziwa aktualizacja).
+- 06.12.2026: test statusu puli na TVS-473e (JavaScript podmieniający wartość): Warning 19:02, High i zamknięcie Warning 19:09–19:12, zamknięcie High 19:17; 07.12.2026 19:02:54 High na TS-251.
+
+#### ℹ️ Uwagi projektowe
+
+- Klucze aplikacji używają nazwy (`qnap.app.version["{#APPNAME}"]`), a nie indeksu SNMP, który przesuwa się po odinstalowaniu aplikacji.
+- Bez „dostępnej aktualizacji” aplikacji: kolumna 5 (*latest version*) nigdy nie pokazała nowszej wersji i różni się między NAS-ami dla tej samej zainstalowanej wersji (QsyncServer 5.0.0.11: 5.0.0.11 na TVS-473e, 5.0.0.9 na TS-251). Kolumna 6 to uprawnienie wyświetlania, nie stan działania.
+- Numeru nowego firmware nie ma w SNMP (tylko `firmwareUpgradeAvailable` 0/1), więc trigger nie podaje wersji.
+
+---
 
 ### v4.4.0 – 05.12.2026
 

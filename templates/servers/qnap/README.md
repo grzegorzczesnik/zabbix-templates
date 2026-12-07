@@ -2,11 +2,20 @@
 
 An optimized, native SNMP template for QNAP NAS devices (tested on TVS-473e and TS-251). Designed for production environments: SNMP polling of system health, storage and network, SNMP traps for QTS events, advanced JavaScript preprocessing, context macros and dependency trees to prevent alert fatigue.
 
-**Template version:** 4.4.0 (Release)  
+**Template version:** 4.5.0 (Release)  
 **Requires:** Zabbix 8.0+  
 **Author:** Grzegorz Cześnik (grzegorz@net59.pl)
 
 ---
+
+## ✅ What's New in Version 4.5.0 (vs 4.4.0)
+
+No item key, tag or trigger expression of 4.4.0 changed; import over 4.4.0 adds elements and changes one trigger (*Firmware version has changed*). Tested on TVS-473e and TS-251 (QTS 5.2) from 2026-12-05 to 2026-12-07.
+* **Storage pool status:** new item prototype *Pool {#POOLID}: Status* (QTS-MIB poolStatus `1.3.6.1.4.1.55062.1.10.7.1.5`, value map *QNAP Pool Status*: 0 Ready, -1 Warning, -2 Not ready, -3 Error) with three triggers: *Status is Warning* (Warning), *Status is critical (Not ready/Error)* (High, also for unknown codes above 0) and *Status is not responding (No data)* (Average). Tested 2026-12-06 and 2026-12-07 by replacing the value in preprocessing: Warning → High → Ready on both pools of TVS-473e, High on TS-251.
+* **QTS applications:** new item *QTS applications: Raw data* (one SNMP walk of the QTS-MIB applicationsTable every hour) and discovery rule *QTS Application Discovery*: *App {#APPNAME}: Version* for every installed application (21 on TVS-473e, 19 on TS-251) and Information *App {#APPNAME}: Version changed* (one problem per change, manual close). Filter by name with `{$QNAP.APP.NAME.MATCHES}` and `{$QNAP.APP.NAME.NOT_MATCHES}`. Tested 2026-12-06 on a real update: ClamAV `0.103.11.50` → `0.103.11.81` on TVS-473e.
+* **New QTS firmware:** item *Firmware: Upgrade available* (QTS-MIB firmwareUpgradeAvailable `1.3.6.1.4.1.55062.1.12.7.0`, every hour, 0 = No, 1 = Yes) and Information trigger *QTS firmware upgrade available*. Tested 2026-12-05 on TS-251: problem 19:12, resolved 20:07 at the first reading after the firmware update to 5.2.11.3683.
+* **Fix – *Firmware version has changed*:** it showed the same version twice (`Previous version: 5.2.11.3683, New version: 5.2.11.3683` on TS-251, 2026-12-05) and closed by itself at the next stored value (after 16 hours). Now *Operational data* `Now: {ITEM.LASTVALUE1}` and *OK event generation* = *None*: one problem per change, closed manually; the previous version is in the history of *Firmware version*.
+* **Checked and left out (2026-12-05):** "update available" for applications – the *latest version* column of applicationsTable never showed a version newer than the installed one (for QVRProServer and QsyncServer it even shows an older one); the number of the new firmware – QTS-MIB has only the 0/1 flag.
 
 ## ✅ What's New in Version 4.4.0 (vs 4.3.0)
 
@@ -87,6 +96,14 @@ Versions 3.1.0–3.4.0 were internal work versions and were not published; 4.0.0
 Full list: [CHANGELOG.md](CHANGELOG.md).
 
 ---
+
+## ⬆️ Upgrade notes (4.4.0 → 4.5.0)
+
+* **Import over 4.4.0** with *Create new* and *Update existing*; nothing is removed, history is kept.
+* **Applications appear at the first reading** of *QTS applications: Raw data* (up to 1 hour; *Execute now* applies it at once). The first value raises no *Version changed*.
+* **After a QTS firmware update** expect one *Firmware version has changed* and *App …: Version changed* only for applications whose version changed; close them after checking. On TS-251 (update to 5.2.11.3683, 2026-12-05) QTS reinstalled 10 built-in applications; nine kept their version (no event), NotificationCenter went back to the version bundled with QTS (`1.10.0.3410` → `1.10.0.3331`, *Version changed* 20:17) and App Center updated it again the next day (→ `1.10.0.3410`, second *Version changed* 2026-12-06 13:17). To skip applications, set `{$QNAP.APP.NAME.NOT_MATCHES}` on the host.
+* ***Firmware version has changed*** problems opened before the import still close by themselves; new ones stay open until closed manually. If an action relies on its recovery, update the action.
+* **NAS with a pending firmware update:** *QTS firmware upgrade available* (Information) appears at the first reading after the import.
 
 ## ⬆️ Upgrade notes (4.3.0 → 4.4.0)
 
@@ -221,6 +238,8 @@ Volume, pool and interface macros support context, so you can set thresholds for
 | `{$POOL.FREE.MIN.CRIT}` | `10` | Critically low free space in a storage pool (%). |
 | `{$POOL.FREE.MIN.WARN}` | `20` | Low free space in a storage pool (%). |
 | `{$POOL.FULL.DAYS.WARN}` | `30` | Warn when a pool is forecast to be full within this many days (trend of the last 7 days). Context per pool. |
+| `{$QNAP.APP.NAME.MATCHES}` | `.*` | Regular expression: QTS applications to discover by name (*QTS Application Discovery*). |
+| `{$QNAP.APP.NAME.NOT_MATCHES}` | `CHANGE_IF_NEEDED` | Regular expression: QTS applications to skip by name, e.g. `^(ClamAV\|MalwareRemover)$`. |
 | `{$QNAP.DRIVE.ENC.EXCLUDE}` | `^33$` | Regular expression of QNAP enclosure IDs skipped by *Physical Drive Discovery* (33 = USB on QTS 5.2). |
 | `{$QNAP.DRIVE.ENC.USB}` | `^33$` | Regular expression of QNAP enclosure IDs treated as USB by *USB Drive Hardware Discovery* (33 = USB on QTS 5.2). |
 | `{$QNAP.WEB.PORT}` | `8080` | TCP port of the QTS web interface, used by the service check and the *Open QTS* link. |
@@ -254,9 +273,10 @@ Volume, pool and interface macros support context, so you can set thresholds for
 * **SMART Power-On Hours Discovery** (dependent): power-on time per drive in seconds (`/dev/sda: Power-on time`, shown as `7y 0m 21d`); Seagate packed values are unpacked.
 * **SMART NVMe Health Discovery** (dependent): *Available spare* (%) and *Unsafe shutdowns* per NVMe drive.
 * **Fan Discovery** (dependent on *Fans: Raw data*): RPM and fan controller status of the NAS, QM2 cards and expansion units, named by enclosure model, e.g. `Fan 2 (QM2-2P-244A): Speed`.
-* **Storage Pool Discovery**: Total capacity, free space and utilization per storage pool (QTS-MIB), low free space triggers, fill-up forecast and *Time until full*.
+* **Storage Pool Discovery**: Total capacity, free space, utilization and status (*Ready*, *Warning*, *Not ready*, *Error*) per storage pool (QTS-MIB), status and low free space triggers, fill-up forecast and *Time until full*.
 * **RAID Group Discovery**: Array status (QTS states mapped to numeric codes), capacity and rebuild progress. *Free space* is disabled by default (QTS reports 0).
 * **Logical Volume Discovery**: Free space, total size (exact bytes from the QTS-MIB volume table `1.3.6.1.4.1.55062.1.10.9.1`; names from the legacy table, same index – verified 2026-11-25 on 17 volumes) and utilization, volume status (*Status is not Ready*), low free space triggers and fill-up forecast.
+* **QTS Application Discovery** (dependent on *QTS applications: Raw data*, every hour): installed version per QTS application, e.g. `App QVPN: Version`, and *Version changed* (Information, manual close). Filter by name with `{$QNAP.APP.NAME.MATCHES}` / `{$QNAP.APP.NAME.NOT_MATCHES}`. Items of an uninstalled application are disabled at once and deleted after 30 days.
 
 ---
 
@@ -278,7 +298,8 @@ All trigger names end with `on {HOST.NAME}` (omitted below). `{volume}` stands f
 | Template | `QNAP error` | High | health | ✓ |  |
 | Template | `CPU temperature is high` | Warning | health | ✓ |  |
 | Template | `CPU temperature sensor is not responding (No data)` | Average | availability |  |  |
-| Template | `Firmware version has changed` | Information | audit | ✓ |  |
+| Template | `Firmware version has changed` | Information | audit | ✓ | one problem per change, manual close |
+| Template | `QTS firmware upgrade available` | Information | audit | ✓ | closes after the update |
 | Template | `System temperature is high` | Warning | health |  | disabled |
 | Template | `System temperature sensor is not responding (No data)` | Average | availability |  |  |
 | Template | `System has been restarted` | Warning | availability | ✓ |  |
@@ -313,6 +334,9 @@ All trigger names end with `on {HOST.NAME}` (omitted below). `{volume}` stands f
 | Storage Pool | `Pool {#POOLID}: Will be full in less than {$POOL.FULL.DAYS.WARN:"{#POOLID}"} days` | Warning | capacity | ✓ | manual close |
 | Storage Pool | `Pool {#POOLID}: Critically low free space` | High | capacity | ✓ |  |
 | Storage Pool | `Pool {#POOLID}: Low free space` | Warning | capacity | ✓ |  |
+| Storage Pool | `Pool {#POOLID}: Status is Warning` | Warning | health | ✓ |  |
+| Storage Pool | `Pool {#POOLID}: Status is critical (Not ready/Error)` | High | health | ✓ | also unknown codes above 0 |
+| Storage Pool | `Pool {#POOLID}: Status is not responding (No data)` | Average | availability |  |  |
 | RAID Group | `RAID {#RAIDID}: Maintenance or synchronization in progress` | Warning | health | ✓ |  |
 | RAID Group | `RAID {#RAIDID}: Status is critical (Degraded/Failed)` | High | health | ✓ |  |
 | RAID Group | `RAID {#RAIDID}: Status is not responding (No data)` | Average | availability |  |  |
@@ -321,6 +345,7 @@ All trigger names end with `on {HOST.NAME}` (omitted below). `{volume}` stands f
 | Logical Volume | `{volume}: Status is not responding (No data)` | Average | availability |  |  |
 | Logical Volume | `{volume}: Critically low free space` | High | capacity | ✓ |  |
 | Logical Volume | `{volume}: Low free space` | Warning | capacity | ✓ |  |
+| QTS Application | `App {#APPNAME}: Version changed` | Information | audit | ✓ | one problem per change, manual close |
 | Disk Performance | `{volume}: High I/O latency (>{$VOL.LATENCY.WARN:"{#VOLNAME}"} ms for 15m)` | Warning | performance | ✓ |  |
 
 ---
@@ -405,6 +430,11 @@ Built-in multi-page dashboard (slideshow can be started manually):
 | Network interface names have no NIC vendor or model | QTS does not report it over SNMP: `ifDescr` is the name (`eth0`), `ifAlias` is empty, the QNAP tables have the name only (TVS-473e, 2026-11-30) | See the model in QTS: Network & Virtual Switch → Interfaces |
 | `ethN` order does not follow *Adapter N* in QTS or the SNMP index (e.g. `eth3` = index 2, `eth0` = index 4) | The order is set by the system | Compare the *MAC address* item with the MAC address of the adapter in QTS |
 | `eth4` is in SNMP but not monitored | An interface without a port in QTS, always down with speed 0 (TVS-473e, 2026-11-30) | After adding a NIC, set `{$NET.IF.IFNAME.MATCHES}` = `^eth[0-4]$` on the host |
+| Closed pool or firmware problems show the current value in *Operational data* (e.g. `Status: Ready (0)` next to a resolved *Status is Warning*) | `{ITEM.LASTVALUE1}` is resolved when the list is shown, not when the event happened (2026-12-07) | Expected; the value at the time of the event is in the item history |
+| *QTS firmware upgrade available* appears or closes up to 1 hour after QTS finds or installs the update | *Firmware: Upgrade available* is polled every hour (on TS-251: firmware updated about 20:00, closed 20:07, 2026-12-05) | *Execute now* on *Firmware: Upgrade available* |
+| No "update available" for QTS applications | The *latest version* column of applicationsTable is not reliable: it never showed a version newer than the installed one, for QVRProServer and QsyncServer it shows an older one (2026-12-05) | Check updates in App Center |
+| *Firmware version has changed* and *App …: Version changed* do not show the previous version | *Operational data* can show only the last value of an item | The previous version is in the item history |
+| Uninstalled applications stay as disabled items for 30 days | *QTS Application Discovery*: *Disable lost resources* = *Immediately*, *Delete lost resources* = 30 days | Expected; the version history is kept for 30 days |
 | *System Component Discovery* items may swap enclosures after an expansion unit is connected | Item keys use the index of the enclosure table (`{#SNMPINDEX}`); not tested – no expansion unit available | After connecting one, compare the enclosure *Serial number* with QTS |
 
 ---
@@ -424,11 +454,20 @@ See [CHANGELOG.md](CHANGELOG.md).
 
 Zoptymalizowany, natywny szablon SNMP dla serwerów NAS firmy QNAP (testowany na modelach TVS-473e oraz TS-251). Zaprojektowany dla środowisk produkcyjnych: odpytywanie SNMP stanu systemu, pamięci masowej i sieci, pułapki SNMP ze zdarzeniami QTS, preprocessing JavaScript, makra z kontekstem oraz drzewa zależności, aby zapobiegać fałszywym alarmom.
 
-**Wersja szablonu:** 4.4.0 (Release)  
+**Wersja szablonu:** 4.5.0 (Release)  
 **Wymagania:** Zabbix 8.0+  
 **Autor:** Grzegorz Cześnik (grzegorz@net59.pl)
 
 ---
+
+## ✅ Co nowego w wersji 4.5.0 (względem 4.4.0)
+
+Żaden klucz itemu, tag ani wyrażenie triggera z 4.4.0 się nie zmienia; import na 4.4.0 dodaje elementy i zmienia jeden trigger (*Firmware version has changed*). Sprawdzone na TVS-473e i TS-251 (QTS 5.2) od 05.12.2026 do 07.12.2026.
+* **Status puli:** nowy prototyp itemu *Pool {#POOLID}: Status* (QTS-MIB poolStatus `1.3.6.1.4.1.55062.1.10.7.1.5`, mapa wartości *QNAP Pool Status*: 0 Ready, -1 Warning, -2 Not ready, -3 Error) z trzema triggerami: *Status is Warning* (Warning), *Status is critical (Not ready/Error)* (High, także dla nieznanych kodów powyżej 0) i *Status is not responding (No data)* (Average). Sprawdzone 06.12.2026 i 07.12.2026 podmianą wartości w preprocessingu: Warning → High → Ready na obu pulach TVS-473e, High na TS-251.
+* **Aplikacje QTS:** nowy item *QTS applications: Raw data* (jeden SNMP walk tabeli applicationsTable z QTS-MIB co godzinę) i reguła *QTS Application Discovery*: *App {#APPNAME}: Version* dla każdej zainstalowanej aplikacji (21 na TVS-473e, 19 na TS-251) i Information *App {#APPNAME}: Version changed* (jeden problem na zmianę, zamykany ręcznie). Filtr po nazwie: `{$QNAP.APP.NAME.MATCHES}` i `{$QNAP.APP.NAME.NOT_MATCHES}`. Sprawdzone 06.12.2026 na prawdziwej aktualizacji: ClamAV `0.103.11.50` → `0.103.11.81` na TVS-473e.
+* **Nowe firmware QTS:** item *Firmware: Upgrade available* (QTS-MIB firmwareUpgradeAvailable `1.3.6.1.4.1.55062.1.12.7.0`, co godzinę, 0 = No, 1 = Yes) i trigger Information *QTS firmware upgrade available*. Sprawdzone 05.12.2026 na TS-251: problem 19:12, zamknięty 20:07 przy pierwszym odczycie po aktualizacji firmware do 5.2.11.3683.
+* **Poprawka – *Firmware version has changed*:** pokazywał dwa razy tę samą wersję (`Previous version: 5.2.11.3683, New version: 5.2.11.3683` na TS-251, 05.12.2026) i zamykał się sam przy następnej zapisanej wartości (po 16 godzinach). Teraz *Operational data* `Now: {ITEM.LASTVALUE1}` i *OK event generation* = *None*: jeden problem na zmianę, zamykany ręcznie; poprzednia wersja jest w historii itemu *Firmware version*.
+* **Sprawdzone i pominięte (05.12.2026):** „dostępna aktualizacja” aplikacji – kolumna *latest version* tabeli applicationsTable nigdy nie pokazała wersji nowszej od zainstalowanej (dla QVRProServer i QsyncServer pokazuje nawet starszą); numer nowego firmware – QTS-MIB ma tylko flagę 0/1.
 
 ## ✅ Co nowego w wersji 4.4.0 (względem 4.3.0)
 
@@ -509,6 +548,14 @@ Wersje 3.1.0–3.4.0 były wewnętrznymi wersjami roboczymi i nie zostały opubl
 Pełna lista: [CHANGELOG.md](CHANGELOG.md).
 
 ---
+
+## ⬆️ Uwagi do aktualizacji (4.4.0 → 4.5.0)
+
+* **Import na 4.4.0** z *Create new* i *Update existing*; nic nie znika, historia zostaje.
+* **Aplikacje pojawiają się przy pierwszym odczycie** *QTS applications: Raw data* (do godziny; *Execute now* robi to od razu). Pierwsza wartość nie daje *Version changed*.
+* **Po aktualizacji firmware QTS** spodziewaj się jednego *Firmware version has changed* i *App …: Version changed* tylko dla aplikacji, których wersja się zmieniła; zamknij je po sprawdzeniu. Na TS-251 (aktualizacja do 5.2.11.3683, 05.12.2026) QTS przeinstalował 10 aplikacji wbudowanych; dziewięć zachowało wersję (bez zdarzenia), NotificationCenter wrócił do wersji dołączonej do QTS (`1.10.0.3410` → `1.10.0.3331`, *Version changed* 20:17), a App Center zaktualizował go następnego dnia (→ `1.10.0.3410`, drugie *Version changed* 06.12.2026 13:17). Aby pominąć aplikacje, ustaw na hoście `{$QNAP.APP.NAME.NOT_MATCHES}`.
+* **Problemy *Firmware version has changed*** otwarte przed importem nadal zamykają się same; nowe zostają otwarte do ręcznego zamknięcia. Jeśli akcja korzysta z ich zamknięcia, popraw akcję.
+* **NAS z czekającą aktualizacją firmware:** *QTS firmware upgrade available* (Information) pojawi się przy pierwszym odczycie po imporcie.
 
 ## ⬆️ Uwagi do aktualizacji (4.3.0 → 4.4.0)
 
@@ -643,6 +690,8 @@ Makra dla wolumenów, pul i interfejsów obsługują kontekst, więc próg dla p
 | `{$POOL.FREE.MIN.CRIT}` | `10` | Krytycznie mało wolnego miejsca w puli pamięci (%). |
 | `{$POOL.FREE.MIN.WARN}` | `20` | Mało wolnego miejsca w puli pamięci (%). |
 | `{$POOL.FULL.DAYS.WARN}` | `30` | Ostrzeżenie, gdy według prognozy pula zapełni się w ciągu tylu dni (trend z ostatnich 7 dni). Kontekst dla puli. |
+| `{$QNAP.APP.NAME.MATCHES}` | `.*` | Wyrażenie regularne: aplikacje QTS odkrywane po nazwie (*QTS Application Discovery*). |
+| `{$QNAP.APP.NAME.NOT_MATCHES}` | `CHANGE_IF_NEEDED` | Wyrażenie regularne: aplikacje QTS pomijane po nazwie, np. `^(ClamAV\|MalwareRemover)$`. |
 | `{$QNAP.DRIVE.ENC.EXCLUDE}` | `^33$` | Wyrażenie regularne ID jednostek QNAP pomijanych przez *Physical Drive Discovery* (33 = USB w QTS 5.2). |
 | `{$QNAP.DRIVE.ENC.USB}` | `^33$` | Wyrażenie regularne ID jednostek QNAP traktowanych jako USB przez *USB Drive Hardware Discovery* (33 = USB w QTS 5.2). |
 | `{$QNAP.WEB.PORT}` | `8080` | Port TCP interfejsu WWW QTS, używany do sprawdzenia usługi i w linku *Open QTS*. |
@@ -676,9 +725,10 @@ Makra dla wolumenów, pul i interfejsów obsługują kontekst, więc próg dla p
 * **SMART Power-On Hours Discovery** (zależna): czas pracy każdego dysku w sekundach (`/dev/sda: Power-on time`, pokazywany jako `7y 0m 21d`); spakowane wartości Seagate są rozpakowywane.
 * **SMART NVMe Health Discovery** (zależna): *Available spare* (%) i *Unsafe shutdowns* dla każdego dysku NVMe.
 * **Fan Discovery** (zależna od *Fans: Raw data*): prędkość (RPM) i status kontrolera wentylatorów NAS-a, kart QM2 i jednostek rozszerzających, nazwane modelem obudowy, np. `Fan 2 (QM2-2P-244A): Speed`.
-* **Storage Pool Discovery**: pojemność, wolne miejsce i zajętość każdej puli pamięci (QTS-MIB), triggery małej ilości wolnego miejsca, prognoza zapełnienia i *Time until full*.
+* **Storage Pool Discovery**: pojemność, wolne miejsce, zajętość i status (*Ready*, *Warning*, *Not ready*, *Error*) każdej puli pamięci (QTS-MIB), triggery statusu i małej ilości wolnego miejsca, prognoza zapełnienia i *Time until full*.
 * **RAID Group Discovery**: status macierzy (stany QTS zamienione na kody liczbowe), pojemność i postęp odbudowy. *Free space* domyślnie wyłączony (QTS raportuje 0).
 * **Logical Volume Discovery**: wolne miejsce, rozmiar całkowity (dokładne bajty z tabeli wolumenów QTS-MIB `1.3.6.1.4.1.55062.1.10.9.1`; nazwy ze starszej tabeli, ten sam indeks – sprawdzone 25.11.2026 na 17 wolumenach) i zajętość, status wolumenu (*Status is not Ready*), triggery małej ilości wolnego miejsca i prognoza zapełnienia.
+* **QTS Application Discovery** (zależna od *QTS applications: Raw data*, co godzinę): zainstalowana wersja każdej aplikacji QTS, np. `App QVPN: Version`, i *Version changed* (Information, zamykany ręcznie). Filtr po nazwie: `{$QNAP.APP.NAME.MATCHES}` / `{$QNAP.APP.NAME.NOT_MATCHES}`. Itemy odinstalowanej aplikacji są od razu wyłączane i usuwane po 30 dniach.
 
 ---
 
@@ -700,7 +750,8 @@ Wszystkie nazwy triggerów kończą się na `on {HOST.NAME}` (pominięte poniże
 | Template | `QNAP error` | High | health | ✓ |  |
 | Template | `CPU temperature is high` | Warning | health | ✓ |  |
 | Template | `CPU temperature sensor is not responding (No data)` | Average | availability |  |  |
-| Template | `Firmware version has changed` | Information | audit | ✓ |  |
+| Template | `Firmware version has changed` | Information | audit | ✓ | jeden problem na zmianę, zamykany ręcznie |
+| Template | `QTS firmware upgrade available` | Information | audit | ✓ | zamyka się po aktualizacji |
 | Template | `System temperature is high` | Warning | health |  | wyłączony |
 | Template | `System temperature sensor is not responding (No data)` | Average | availability |  |  |
 | Template | `System has been restarted` | Warning | availability | ✓ |  |
@@ -735,6 +786,9 @@ Wszystkie nazwy triggerów kończą się na `on {HOST.NAME}` (pominięte poniże
 | Storage Pool | `Pool {#POOLID}: Will be full in less than {$POOL.FULL.DAYS.WARN:"{#POOLID}"} days` | Warning | capacity | ✓ | manual close |
 | Storage Pool | `Pool {#POOLID}: Critically low free space` | High | capacity | ✓ |  |
 | Storage Pool | `Pool {#POOLID}: Low free space` | Warning | capacity | ✓ |  |
+| Storage Pool | `Pool {#POOLID}: Status is Warning` | Warning | health | ✓ |  |
+| Storage Pool | `Pool {#POOLID}: Status is critical (Not ready/Error)` | High | health | ✓ | także nieznane kody powyżej 0 |
+| Storage Pool | `Pool {#POOLID}: Status is not responding (No data)` | Average | availability |  |  |
 | RAID Group | `RAID {#RAIDID}: Maintenance or synchronization in progress` | Warning | health | ✓ |  |
 | RAID Group | `RAID {#RAIDID}: Status is critical (Degraded/Failed)` | High | health | ✓ |  |
 | RAID Group | `RAID {#RAIDID}: Status is not responding (No data)` | Average | availability |  |  |
@@ -743,6 +797,7 @@ Wszystkie nazwy triggerów kończą się na `on {HOST.NAME}` (pominięte poniże
 | Logical Volume | `{volume}: Status is not responding (No data)` | Average | availability |  |  |
 | Logical Volume | `{volume}: Critically low free space` | High | capacity | ✓ |  |
 | Logical Volume | `{volume}: Low free space` | Warning | capacity | ✓ |  |
+| QTS Application | `App {#APPNAME}: Version changed` | Information | audit | ✓ | jeden problem na zmianę, zamykany ręcznie |
 | Disk Performance | `{volume}: High I/O latency (>{$VOL.LATENCY.WARN:"{#VOLNAME}"} ms for 15m)` | Warning | performance | ✓ |  |
 
 ---
@@ -827,6 +882,11 @@ Wbudowany, wielostronicowy dashboard (pokaz slajdów można włączyć ręcznie)
 | Nazwy interfejsów sieciowych bez producenta i modelu karty | QTS nie podaje ich przez SNMP: `ifDescr` to nazwa (`eth0`), `ifAlias` jest pusty, tabele QNAP mają tylko nazwę (TVS-473e, 30.11.2026) | Model w QTS: Sieć i przełącznik wirtualny → Interfaces |
 | Kolejność `ethN` nie odpowiada *Adapter N* w QTS ani indeksom SNMP (np. `eth3` = indeks 2, `eth0` = indeks 4) | Kolejność nadaje system | Porównaj item *MAC address* z adresem MAC adaptera w QTS |
 | `eth4` jest w SNMP, ale nie jest monitorowany | Interfejs bez gniazda w QTS, stale down, prędkość 0 (TVS-473e, 30.11.2026) | Po dodaniu karty sieciowej ustaw na hoście `{$NET.IF.IFNAME.MATCHES}` = `^eth[0-4]$` |
+| Zamknięte problemy puli albo firmware pokazują bieżącą wartość w *Operational data* (np. `Status: Ready (0)` przy zamkniętym *Status is Warning*) | `{ITEM.LASTVALUE1}` jest liczony przy wyświetleniu listy, a nie w chwili zdarzenia (07.12.2026) | Oczekiwane; wartość z chwili zdarzenia jest w historii itemu |
+| *QTS firmware upgrade available* pojawia się albo zamyka do godziny po tym, jak QTS znajdzie albo zainstaluje aktualizację | *Firmware: Upgrade available* jest odpytywany co godzinę (na TS-251: aktualizacja ok. 20:00, zamknięcie 20:07, 05.12.2026) | *Execute now* na *Firmware: Upgrade available* |
+| Brak „dostępnej aktualizacji” aplikacji QTS | Kolumna *latest version* tabeli applicationsTable jest niewiarygodna: nigdy nie pokazała wersji nowszej od zainstalowanej, dla QVRProServer i QsyncServer pokazuje starszą (05.12.2026) | Sprawdzaj aktualizacje w App Center |
+| *Firmware version has changed* i *App …: Version changed* nie pokazują poprzedniej wersji | *Operational data* może pokazać tylko ostatnią wartość itemu | Poprzednia wersja jest w historii itemu |
+| Odinstalowane aplikacje zostają jako wyłączone itemy przez 30 dni | *QTS Application Discovery*: *Disable lost resources* = *Immediately*, *Delete lost resources* = 30 dni | Oczekiwane; historia wersji zostaje na 30 dni |
 | Itemy *System Component Discovery* mogą zamienić się obudowami po podłączeniu jednostki rozszerzającej | Klucze itemów używają indeksu tabeli obudów (`{#SNMPINDEX}`); nie sprawdzone – brak jednostki rozszerzającej | Po podłączeniu porównaj *Serial number* obudów z QTS |
 
 ---

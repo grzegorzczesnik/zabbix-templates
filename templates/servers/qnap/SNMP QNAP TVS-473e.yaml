@@ -12,7 +12,7 @@ zabbix_export:
         PL: Monitoring NAS-a QNAP TVS-473e (QTS) przez SNMP: stan systemu (CPU, pamięć, temperatury, wentylatory, czas pracy), pamięć masowa (dyski fizyczne ze SMART, grupy RAID, pule pamięci, wolumeny logiczne i ich wydajność), interfejsy sieciowe, dyski zewnętrzne USB/eSATA, usługi QTS oraz pułapki SNMP rozdzielone według poziomu zdarzenia QTS (Error, Warning, pozostałe). Pułapki wymagają snmptrapd z zabbix_trap_handler.sh na serwerze lub proxy Zabbix oraz ustawienia pułapek w QTS na ich adres - patrz README. Progi ustawia się w makrach szablonu.
       vendor:
         name: 'Grzegorz Cześnik - grzegorz@net59.pl'
-        version: 4.4.0
+        version: 4.5.0
       groups:
         - name: Templates
       items:
@@ -180,6 +180,70 @@ zabbix_export:
                   value: application
                 - tag: scope
                   value: availability
+        - uuid: cd737218589f4f3bbc83c7e92fd2c378
+          name: 'QTS applications: Raw data'
+          type: SNMP_AGENT
+          snmp_oid: 'walk[1.3.6.1.4.1.55062.1.15.1.1.2,1.3.6.1.4.1.55062.1.15.1.1.3,1.3.6.1.4.1.55062.1.15.1.1.5]'
+          key: qnap.app.walk
+          delay: 1h
+          history: 1d
+          value_type: TEXT
+          description: |
+            EN: Applications installed in QTS (QTS-MIB applicationsTable): name, installed version and the version reported as latest, read with one SNMP walk every hour. JavaScript returns a JSON list for QTS Application Discovery and the application items.
+            PL: Aplikacje zainstalowane w QTS (QTS-MIB applicationsTable): nazwa, zainstalowana wersja i wersja zgłaszana jako najnowsza, czytane jednym SNMP walk co godzinę. JavaScript zwraca listę JSON dla QTS Application Discovery i itemów aplikacji.
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - |
+                  var NAME = '1.3.6.1.4.1.55062.1.15.1.1.2.';
+                  var VER = '1.3.6.1.4.1.55062.1.15.1.1.3.';
+                  var LATEST = '1.3.6.1.4.1.55062.1.15.1.1.5.';
+                  var name = {}, ver = {}, latest = {}, out = [];
+                  function cmp(a, b) {
+                      var x = a.match(/\d+/g) || [], y = b.match(/\d+/g) || [];
+                      for (var i = 0; i < Math.max(x.length, y.length); i++) {
+                          var p = parseInt(x[i] || '0', 10), q = parseInt(y[i] || '0', 10);
+                          if (p !== q) {
+                              return p < q ? -1 : 1;
+                          }
+                      }
+                      return 0;
+                  }
+                  var lines = value.split(/\r?\n/);
+                  for (var i = 0; i < lines.length; i++) {
+                      var m = lines[i].match(/^\s*\.?(?:iso\.)?([0-9.]+)\s*=\s*[A-Za-z0-9]+:\s*(.*)$/);
+                      if (!m) {
+                          continue;
+                      }
+                      var oid = m[1].indexOf('3.6.1.') === 0 ? '1.' + m[1] : m[1];
+                      var val = m[2].replace(/^"(.*)"\s*$/, '$1').trim();
+                      if (oid.indexOf(NAME) === 0) {
+                          name[oid.substring(NAME.length)] = val;
+                      } else if (oid.indexOf(VER) === 0) {
+                          ver[oid.substring(VER.length)] = val;
+                      } else if (oid.indexOf(LATEST) === 0) {
+                          latest[oid.substring(LATEST.length)] = val;
+                      }
+                  }
+                  for (var k in name) {
+                      var v = ver[k] || '', l = latest[k] || '';
+                      out.push({
+                          name: name[k],
+                          version: v,
+                          latest: l,
+                          update: (v !== '' && l !== '' && cmp(v, l) < 0) ? 1 : 0
+                      });
+                  }
+                  if (out.length === 0) {
+                      throw 'No applications found in the SNMP walk';
+                  }
+                  out.sort(function (a, b) { return a.name < b.name ? -1 : (a.name > b.name ? 1 : 0); });
+                  return JSON.stringify(out);
+          tags:
+            - tag: component
+              value: application
+            - tag: scope
+              value: audit
         - uuid: c19843af075043eb9bd45ce9ed4e1315
           name: 'CPU usage'
           type: SNMP_AGENT
@@ -289,6 +353,43 @@ zabbix_export:
               value: fan
             - tag: scope
               value: health
+        - uuid: ead76550941a48cdb77dafb5b92a752f
+          name: 'Firmware: Upgrade available'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.55062.1.12.7.0
+          key: qnap.firmware.upgrade
+          delay: 1h
+          history: 90d
+          trends: '0'
+          description: |
+            EN: Whether QTS reports a newer firmware for the NAS (QTS-MIB firmwareUpgradeAvailable): 0 = No, 1 = Yes. QTS checks for updates by itself; the value follows its last check. OID: 1.3.6.1.4.1.55062.1.12.7.0
+            PL: Czy QTS zgłasza nowsze firmware dla NAS-a (QTS-MIB firmwareUpgradeAvailable): 0 = No, 1 = Yes. QTS sam sprawdza aktualizacje; wartość odpowiada jego ostatniemu sprawdzeniu. OID: 1.3.6.1.4.1.55062.1.12.7.0
+          valuemap:
+            name: 'QNAP Firmware Upgrade'
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          tags:
+            - tag: component
+              value: system
+            - tag: scope
+              value: audit
+          triggers:
+            - uuid: cb434d5ead864357ae65b7c5bd8b644f
+              expression: 'last(/SNMP QNAP TVS-473e/qnap.firmware.upgrade)=1'
+              name: 'QTS firmware upgrade available on {HOST.NAME}'
+              url_name: 'Open QTS'
+              url: '{$QNAP.WEB.SCHEME}://{HOST.CONN}:{$QNAP.WEB.PORT}/'
+              priority: INFO
+              description: |
+                EN: QTS reports a newer firmware for this NAS. Read the release notes and plan the update in QTS: Control Panel > System > Firmware Update. The update restarts the NAS. Closes by itself after the update.
+                PL: QTS zgłasza nowsze firmware dla tego NAS-a. Przeczytaj informacje o wydaniu i zaplanuj aktualizację w QTS: Panel sterowania > System > Aktualizacja firmware. Aktualizacja restartuje NAS. Zamyka się sam po aktualizacji.
+              tags:
+                - tag: component
+                  value: system
+                - tag: scope
+                  value: audit
         - uuid: 888a5af405bc443b8b0d3a2bc150d87c
           name: 'SMART attributes: Raw data'
           type: SNMP_AGENT
@@ -672,14 +773,15 @@ zabbix_export:
           triggers:
             - uuid: 0e43d4ce56104ec2956de45ab0c3020e
               expression: '(last(/SNMP QNAP TVS-473e/system.fw.version,#1)<>last(/SNMP QNAP TVS-473e/system.fw.version,#2))>0'
+              recovery_mode: NONE
               name: 'Firmware version has changed on {HOST.NAME}'
-              opdata: 'Previous version: {ITEM.VALUE2}, New version: {ITEM.VALUE1}'
+              opdata: 'Now: {ITEM.LASTVALUE1}'
               url_name: 'Open QTS'
               url: '{$QNAP.WEB.SCHEME}://{HOST.CONN}:{$QNAP.WEB.PORT}/'
               priority: INFO
               description: |
-                EN: The QTS firmware version has changed; the previous and the new version are shown in Operational data. Expected after a planned update; otherwise check who updated the NAS.
-                PL: Zmieniła się wersja oprogramowania QTS; poprzednia i nowa wersja są w Operational data. Oczekiwane po planowej aktualizacji; w przeciwnym razie sprawdź, kto zaktualizował NAS.
+                EN: The QTS firmware version has changed; the new version is in Operational data, the previous one in the history of the Firmware version item. Expected after a planned update; otherwise check who updated the NAS. Close the problem after checking.
+                PL: Zmieniła się wersja oprogramowania QTS; nowa wersja jest w Operational data, poprzednia w historii itemu Firmware version. Oczekiwane po planowej aktualizacji; w przeciwnym razie sprawdź, kto zaktualizował NAS. Zamknij problem po sprawdzeniu.
               manual_close: 'YES'
               tags:
                 - tag: component
@@ -1271,6 +1373,69 @@ zabbix_export:
                   item:
                     host: 'SNMP QNAP TVS-473e'
                     key: 'net.if.out[{#SNMPINDEX}]'
+        - uuid: eb32ef93730f404f987c6d49cccbf2b7
+          name: 'QTS Application Discovery'
+          type: DEPENDENT
+          key: qnap.app.discovery
+          filter:
+            conditions:
+              - macro: '{#APPNAME}'
+                value: '{$QNAP.APP.NAME.MATCHES}'
+              - macro: '{#APPNAME}'
+                value: '{$QNAP.APP.NAME.NOT_MATCHES}'
+                operator: NOT_MATCHES_REGEX
+          lifetime: 30d
+          description: |
+            EN: Applications installed in QTS, by name, from QTS applications: Raw data.
+            PL: Aplikacje zainstalowane w QTS, po nazwie, z QTS applications: Raw data.
+          item_prototypes:
+            - uuid: 00eee0321977459d939c194bbfa10ef4
+              name: 'App {#APPNAME}: Version'
+              type: DEPENDENT
+              key: 'qnap.app.version["{#APPNAME}"]'
+              history: 90d
+              value_type: TEXT
+              description: |
+                EN: Installed version of the QTS application {#APPNAME}. Every change raises an Information problem.
+                PL: Zainstalowana wersja aplikacji QTS {#APPNAME}. Każda zmiana daje problem Information.
+              preprocessing:
+                - type: JSONPATH
+                  parameters:
+                    - '$[?(@.name == ''{#APPNAME}'')].version.first()'
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 1d
+              master_item:
+                key: qnap.app.walk
+              tags:
+                - tag: component
+                  value: application
+                - tag: scope
+                  value: audit
+              trigger_prototypes:
+                - uuid: ea65c68e94034e19977e9c97ec287fe7
+                  expression: 'last(/SNMP QNAP TVS-473e/qnap.app.version["{#APPNAME}"],#1)<>last(/SNMP QNAP TVS-473e/qnap.app.version["{#APPNAME}"],#2)'
+                  recovery_mode: NONE
+                  name: 'App {#APPNAME}: Version changed on {HOST.NAME}'
+                  opdata: 'Now: {ITEM.LASTVALUE1}'
+                  url_name: 'Open QTS'
+                  url: '{$QNAP.WEB.SCHEME}://{HOST.CONN}:{$QNAP.WEB.PORT}/'
+                  priority: INFO
+                  description: |
+                    EN: The installed version of {#APPNAME} changed (update, downgrade or reinstall). Close the problem after checking.
+                    PL: Zainstalowana wersja {#APPNAME} się zmieniła (aktualizacja, powrót do starszej albo ponowna instalacja). Zamknij problem po sprawdzeniu.
+                  type: MULTIPLE
+                  manual_close: 'YES'
+                  tags:
+                    - tag: component
+                      value: application
+                    - tag: scope
+                      value: audit
+          master_item:
+            key: qnap.app.walk
+          lld_macro_paths:
+            - lld_macro: '{#APPNAME}'
+              path: $.name
         - uuid: c16015298b45412bb36d36ed59986c32
           name: 'System Component Discovery'
           type: SNMP_AGENT
@@ -2058,6 +2223,77 @@ zabbix_export:
                   value: storage
                 - tag: scope
                   value: capacity
+            - uuid: e83bfd97c7384ac586cc6d606cf22e8e
+              name: 'Pool {#POOLID}: Status'
+              type: SNMP_AGENT
+              snmp_oid: '1.3.6.1.4.1.55062.1.10.7.1.5.{#SNMPINDEX}'
+              key: 'qnap.pool.status[{#SNMPINDEX}]'
+              delay: 5m
+              value_type: FLOAT
+              trends: '0'
+              description: |
+                EN: Status of storage pool {#POOLID} reported by QTS (QTS-MIB poolStatus): 0 = Ready, -1 = Warning, -2 = Not ready, -3 = Error. OID: 1.3.6.1.4.1.55062.1.10.7.1.5.{#SNMPINDEX}
+                PL: Status puli {#POOLID} zgłaszany przez QTS (QTS-MIB poolStatus): 0 = Ready, -1 = Warning, -2 = Not ready, -3 = Error. OID: 1.3.6.1.4.1.55062.1.10.7.1.5.{#SNMPINDEX}
+              valuemap:
+                name: 'QNAP Pool Status'
+              preprocessing:
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 10m
+              tags:
+                - tag: component
+                  value: storage
+                - tag: scope
+                  value: health
+              trigger_prototypes:
+                - uuid: 89e951dcc9f940e0baad5d2414095d72
+                  expression: 'last(/SNMP QNAP TVS-473e/qnap.pool.status[{#SNMPINDEX}])<-1 or last(/SNMP QNAP TVS-473e/qnap.pool.status[{#SNMPINDEX}])>0'
+                  name: 'Pool {#POOLID}: Status is critical (Not ready/Error) on {HOST.NAME}'
+                  opdata: 'Status: {ITEM.LASTVALUE1}'
+                  url_name: 'Open QTS'
+                  url: '{$QNAP.WEB.SCHEME}://{HOST.CONN}:{$QNAP.WEB.PORT}/'
+                  priority: HIGH
+                  description: |
+                    EN: QTS reports storage pool {#POOLID} as Not ready or Error (or an unknown status code above 0). Volumes of the pool may be unavailable. Check Storage & Snapshots in QTS at once. Closes by itself when the pool is Ready or Warning.
+                    PL: QTS zgłasza pulę {#POOLID} jako Not ready albo Error (albo nieznany kod statusu powyżej 0). Wolumeny puli mogą być niedostępne. Sprawdź od razu Storage & Snapshots w QTS. Zamyka się sam, gdy pula jest Ready albo Warning.
+                  tags:
+                    - tag: component
+                      value: storage
+                    - tag: scope
+                      value: health
+                - uuid: c08654e971af4975abd43a1ee47516fc
+                  expression: 'nodata(/SNMP QNAP TVS-473e/qnap.pool.status[{#SNMPINDEX}],30m)=1'
+                  name: 'Pool {#POOLID}: Status is not responding (No data) on {HOST.NAME}'
+                  priority: AVERAGE
+                  description: |
+                    EN: No status of storage pool {#POOLID} for 30 minutes although the host answers SNMP. The pool may be gone from the QTS-MIB pool table.
+                    PL: Brak statusu puli {#POOLID} od 30 minut, choć host odpowiada na SNMP. Puli może już nie być w tabeli pul QTS-MIB.
+                  manual_close: 'YES'
+                  dependencies:
+                    - name: 'Host is unavailable on {HOST.NAME}'
+                      expression: 'max(/SNMP QNAP TVS-473e/icmpping,3m)=0'
+                    - name: 'No SNMP data collection on {HOST.NAME}'
+                      expression: 'max(/SNMP QNAP TVS-473e/zabbix[host,snmp,available],5m)=0'
+                  tags:
+                    - tag: component
+                      value: storage
+                    - tag: scope
+                      value: availability
+                - uuid: 1783a019c6104406be820223debe66ce
+                  expression: 'last(/SNMP QNAP TVS-473e/qnap.pool.status[{#SNMPINDEX}])=-1'
+                  name: 'Pool {#POOLID}: Status is Warning on {HOST.NAME}'
+                  opdata: 'Status: {ITEM.LASTVALUE1}'
+                  url_name: 'Open QTS'
+                  url: '{$QNAP.WEB.SCHEME}://{HOST.CONN}:{$QNAP.WEB.PORT}/'
+                  priority: WARNING
+                  description: |
+                    EN: QTS reports storage pool {#POOLID} in Warning state. Check Storage & Snapshots in QTS: a drive of the pool, the RAID group or the free space may need attention. Closes by itself when the pool is Ready again.
+                    PL: QTS zgłasza pulę {#POOLID} w stanie Warning. Sprawdź Storage & Snapshots w QTS: uwagi może wymagać dysk puli, grupa RAID albo wolne miejsce. Zamyka się sam, gdy pula znów jest Ready.
+                  tags:
+                    - tag: component
+                      value: storage
+                    - tag: scope
+                      value: health
             - uuid: 44d44bcca3814c80a0aee4b15b8f65aa
               name: 'Pool {#POOLID}: Time until full'
               type: CALCULATED
@@ -3041,6 +3277,12 @@ zabbix_export:
         - macro: '{$POOL.FULL.DAYS.WARN}'
           value: '30'
           description: 'EN: Warn when a storage pool is forecast to be full within this many days, based on the free space trend of the last 7 days. Can be set per pool with a context macro, e.g. {$POOL.FULL.DAYS.WARN:"2"}. PL: Ostrzeżenie, gdy według trendu wolnego miejsca z ostatnich 7 dni pula pamięci zapełni się w ciągu tylu dni. Można ustawić osobno dla puli makrem z kontekstem, np. {$POOL.FULL.DAYS.WARN:"2"}.'
+        - macro: '{$QNAP.APP.NAME.MATCHES}'
+          value: '.*'
+          description: 'EN: Regular expression: QTS applications to discover by name. PL: Wyrażenie regularne: aplikacje QTS odkrywane po nazwie.'
+        - macro: '{$QNAP.APP.NAME.NOT_MATCHES}'
+          value: CHANGE_IF_NEEDED
+          description: 'EN: Regular expression: QTS applications to skip by name. PL: Wyrażenie regularne: aplikacje QTS pomijane po nazwie.'
         - macro: '{$QNAP.DRIVE.ENC.EXCLUDE}'
           value: ^33$
           description: 'EN: Regex of QNAP enclosure IDs skipped by Physical Drive Discovery (33 = USB). PL: Regex ID jednostek QNAP pomijanych przez Physical Drive Discovery (33 = USB).'
@@ -4818,6 +5060,13 @@ zabbix_export:
               newvalue: OK
             - value: '-1'
               newvalue: Fail
+        - uuid: f0e414da6a2b4036940a65738f26bf09
+          name: 'QNAP Firmware Upgrade'
+          mappings:
+            - value: '0'
+              newvalue: 'No'
+            - value: '1'
+              newvalue: 'Yes'
         - uuid: 16116790add4437780469c28ed362b98
           name: 'QNAP Global Spare'
           mappings:
@@ -4825,6 +5074,17 @@ zabbix_export:
               newvalue: 'No'
             - value: '1'
               newvalue: 'Yes'
+        - uuid: 504a6433ad9646a0b8b1ac021e9b0e1a
+          name: 'QNAP Pool Status'
+          mappings:
+            - value: '0'
+              newvalue: Ready
+            - value: '-1'
+              newvalue: Warning
+            - value: '-2'
+              newvalue: 'Not ready'
+            - value: '-3'
+              newvalue: Error
         - uuid: 1bfc8d095a3b4301b227d6685e6fd04d
           name: 'QNAP RAID Status'
           mappings:
