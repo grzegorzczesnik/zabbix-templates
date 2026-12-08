@@ -14,7 +14,7 @@ Author / Autor: Grzegorz Cześnik – grzegorz@net59.pl
 
 | Template | Device / service | Version | Zabbix | Folder |
 | --- | --- | --- | --- | --- |
-| SNMP QNAP TVS-473e | QNAP NAS (tested on TVS-473e and TS-251, QTS 5.2) | 4.4.0 (2026-12-05) | 8.0 | [templates/servers/qnap](templates/servers/qnap) |
+| SNMP QNAP TVS-473e | QNAP NAS (tested on TVS-473e and TS-251, QTS 5.2) | 4.5.0 (2026-12-07) | 8.0 | [templates/servers/qnap](templates/servers/qnap) |
 | OpenSSH Debian by Zabbix agent 2 active | OpenSSH server on Debian 12 / 13 | 1.0.0 (2026-11-23) | 8.0 | [templates/servers/openssh](templates/servers/openssh) |
 | SNMP D-Link DGS-1100-08 | D-Link DGS-1100-08 switch (SNMPv2c) | 2 (2026-10-24) | 7.4 | [templates/network/switches/d-link/DGS-1100-08](templates/network/switches/d-link/DGS-1100-08) |
 
