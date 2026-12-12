@@ -1,8 +1,46 @@
-# Changelog – SNMP QNAP TVS-473e
+# Changelog – QNAP QTS by SNMP (until 4.5.0: SNMP QNAP TVS-473e)
 
 ---
 
 ## 🇬🇧 English Version
+
+### v5.0.0 – 2026-12-12
+
+**Zabbix Version:** 8.0
+
+Major release because of the new template name. Nothing from 4.5.0 is removed and no item key, tag or trigger expression changes; UUIDs are unchanged; import over 4.5.0 keeps history. Version 4.6.0 was not released separately; its changes are part of 5.0.0.
+
+#### ✨ Added
+
+- Items **Swap: Total** (`1.3.6.1.2.1.25.2.3.1.5.10`, ×1024, every hour, *Discard unchanged with heartbeat* 1d), **Swap: Used** (`…6.10`, ×1024, every 5 minutes, *Discard unchanged with heartbeat* 1d), **Swap utilization** (calculated, rounded to 0.1 % with JavaScript) and trigger **High swap utilization (>{$SWAP.UTIL.MAX}% for 15m)** (Warning, recovery 5 points below); macro **{$SWAP.UTIL.MAX}** = 50.
+- Item **Service status: NFS (file sharing)** (`net.tcp.service[tcp,,2049]`, every minute, value map *Service State*) and trigger **NFS service is down** (High, `max(…,3m)=0 and {$QNAP.NFS.CONTROL}=1`, depends on *Host is unavailable*); macro **{$QNAP.NFS.CONTROL}** = 1.
+- Item **CPU model** (`1.3.6.1.2.1.25.3.2.1.3.196608`, text, once a day, JavaScript removes the vendor prefix, (R)/(TM), *Embedded*/*CPU*/*Processor* and the integrated graphics name, inventory field *Hardware*); widget **CPU Model** on *System Overview*.
+- Dashboard: *System Overview* – **Firmware upgrade** (item value), **Swap** (gauge, 50/80 %), **QTS applications** (top items, `App *: Version`); *Storage: Logical* – **Pool status** (honeycomb, thresholds -3 red, -1 yellow, 0 green, 1 red).
+
+#### 🔧 Changed
+
+- Template renamed **SNMP QNAP TVS-473e** → **QNAP QTS by SNMP** (template name and visible name), dashboard **QNAP TVS-473e Overview** → **QNAP QTS Overview**, file `SNMP QNAP TVS-473e.yaml` → `QNAP QTS by SNMP.yaml`; new template description (QNAP NAS running QTS, tested models listed); trigger expressions and widgets refer to the new name.
+- *System Overview* top row rearranged: Model name, CPU model, System uptime, Firmware version, ICMP ping, SNMP availability.
+- Trigger **Firmware version has changed** and trigger prototype **App {#APPNAME}: Version changed**: event name `…: {FUNCTION.VALUE2} → {FUNCTION.VALUE1}` (versions at the time of the event), Operational data `Now: {ITEM.LASTVALUE1}` removed, new descriptions. Expressions unchanged.
+
+#### 🧪 Tests (TVS-473e and TS-251, QTS 5.2)
+
+- 2026-12-07: `snmpwalk` of `hrStorage` – *Swap space* index 10, allocation unit 1024 on both (TVS-473e ~29.3 GiB, 10.8 % used; TS-251 ~22.9 GiB, 0.02 %).
+- 2026-12-08: TCP 2049 from OVH (Proxmox) – LAN address unreachable, public address open. 2026-12-08 19:46:52 *NFS service is down* on TS-251 (NFS not used), resolved 2026-12-11 13:43:17 after `{$QNAP.NFS.CONTROL}` = 0 on the host; TVS-473e *Up (1)*.
+- 2026-12-11: `hrDeviceDescr` – index 196608 on both; 2026-12-12 *CPU model*: `AMD R-Series RX-421BD` (TVS-473e), `Intel Celeron J1800 @ 2.41GHz` (TS-251 expected, JavaScript checked offline).
+- 2026-12-12: rename in the GUI – all 141 references to the template name updated by Zabbix, the set of UUIDs identical to the last export before the rename.
+- 2026-12-11: event name test with JavaScript `value + '-test'` on the application version prototype: 14:30:40/14:30:51 `… 3.4.1640 → 3.4.1640-test`, 14:33:41/14:33:46 `… 3.4.1640-test → 3.4.1640` on all applications of both NAS; no `*UNKNOWN*`.
+- 2026-12-11: `{$SWAP.UTIL.MAX}` = 5 on TVS-473e – Warning 14:43:42 (`Current: 12.2093 %`), resolved 14:48:42 after the macro was removed.
+- 2026-12-11: *Top items* shows text values (application versions).
+
+#### ℹ️ Design notes
+
+- Fixed `hrStorage` index 10 for swap (as index 11 for *Memory: Available*); file system entries are not used – their indexes shift with snapshot mounts (over 190 on TVS-473e).
+- Not added: QTS system partitions (high usage of `/mnt/ext` is normal), `hrDeviceStatus`/`hrDeviceErrors` (not reported for drives), USB drive status from QTS-MIB (*Abnormal* on a working USB stick), the QTS-MIB table `10.30` (meaning unknown).
+- The NFS check covers the service on the NAS (LAN side), not the path of remote clients.
+- The import of 5.0.0 over a Zabbix that has *SNMP QNAP TVS-473e* was not tested; README recommends renaming the template by hand before the import.
+
+---
 
 ### v4.5.0 – 2026-12-07
 
@@ -343,6 +381,44 @@ Version 2.0.0 is a major overhaul of the alerting logic and polling performance.
 ---
 
 ## 🇵🇱 Polska Wersja
+
+### v5.0.0 – 12.12.2026
+
+**Wersja Zabbix:** 8.0
+
+Wydanie główne z powodu nowej nazwy szablonu. Nic z 4.5.0 nie jest usuwane, żaden klucz itemu, tag ani wyrażenie triggera się nie zmienia; UUID bez zmian; import na 4.5.0 zachowuje historię. Wersja 4.6.0 nie była wydana osobno; jej zmiany są częścią 5.0.0.
+
+#### ✨ Dodane
+
+- Itemy **Swap: Total** (`1.3.6.1.2.1.25.2.3.1.5.10`, ×1024, co godzinę, *Discard unchanged with heartbeat* 1d), **Swap: Used** (`…6.10`, ×1024, co 5 minut, *Discard unchanged with heartbeat* 1d), **Swap utilization** (obliczany, zaokrąglany JavaScriptem do 0,1 %) i trigger **High swap utilization (>{$SWAP.UTIL.MAX}% for 15m)** (Warning, zamknięcie 5 punktów niżej); makro **{$SWAP.UTIL.MAX}** = 50.
+- Item **Service status: NFS (file sharing)** (`net.tcp.service[tcp,,2049]`, co minutę, mapa *Service State*) i trigger **NFS service is down** (High, `max(…,3m)=0 and {$QNAP.NFS.CONTROL}=1`, zależy od *Host is unavailable*); makro **{$QNAP.NFS.CONTROL}** = 1.
+- Item **CPU model** (`1.3.6.1.2.1.25.3.2.1.3.196608`, tekst, raz na dobę, JavaScript usuwa przedrostek producenta, (R)/(TM), słowa *Embedded*/*CPU*/*Processor* i nazwę grafiki zintegrowanej, pole inwentarza *Hardware*); widget **CPU Model** na *System Overview*.
+- Dashboard: *System Overview* – **Firmware upgrade** (wartość itemu), **Swap** (wskaźnik, 50/80 %), **QTS applications** (top items, `App *: Version`); *Storage: Logical* – **Pool status** (kafelki, progi -3 czerwony, -1 żółty, 0 zielony, 1 czerwony).
+
+#### 🔧 Zmienione
+
+- Zmiana nazwy szablonu **SNMP QNAP TVS-473e** → **QNAP QTS by SNMP** (nazwa techniczna i widoczna), dashboardu **QNAP TVS-473e Overview** → **QNAP QTS Overview**, pliku `SNMP QNAP TVS-473e.yaml` → `QNAP QTS by SNMP.yaml`; nowy opis szablonu (NAS QNAP z QTS, lista sprawdzonych modeli); wyrażenia triggerów i widgety odwołują się do nowej nazwy.
+- Nowy układ górnego rzędu *System Overview*: Model name, CPU model, System uptime, Firmware version, ICMP ping, SNMP availability.
+- Trigger **Firmware version has changed** i prototyp triggera **App {#APPNAME}: Version changed**: nazwa zdarzenia `…: {FUNCTION.VALUE2} → {FUNCTION.VALUE1}` (wersje z chwili zdarzenia), usunięte Operational data `Now: {ITEM.LASTVALUE1}`, nowe opisy. Wyrażenia bez zmian.
+
+#### 🧪 Testy (TVS-473e i TS-251, QTS 5.2)
+
+- 07.12.2026: `snmpwalk` tabeli `hrStorage` – *Swap space* indeks 10, jednostka 1024 na obu (TVS-473e ok. 29,3 GiB, 10,8 % zajęte; TS-251 ok. 22,9 GiB, 0,02 %).
+- 08.12.2026: port TCP 2049 z OVH (Proxmox) – adres LAN nieosiągalny, adres publiczny otwarty. 08.12.2026 19:46:52 *NFS service is down* na TS-251 (NFS nieużywany), zamknięty 11.12.2026 13:43:17 po ustawieniu na hoście `{$QNAP.NFS.CONTROL}` = 0; TVS-473e *Up (1)*.
+- 11.12.2026: `hrDeviceDescr` – indeks 196608 na obu; 12.12.2026 *CPU model*: `AMD R-Series RX-421BD` (TVS-473e), `Intel Celeron J1800 @ 2.41GHz` (TS-251 oczekiwane, JavaScript sprawdzony poza Zabbixem).
+- 12.12.2026: zmiana nazwy w GUI – wszystkie 141 odwołań do nazwy szablonu zmienione przez Zabbix, zbiór UUID identyczny jak w ostatnim eksporcie przed zmianą.
+- 11.12.2026: test nazwy zdarzenia z JavaScriptem `value + '-test'` w prototypie wersji aplikacji: 14:30:40/14:30:51 `… 3.4.1640 → 3.4.1640-test`, 14:33:41/14:33:46 `… 3.4.1640-test → 3.4.1640` dla wszystkich aplikacji obu NAS-ów; bez `*UNKNOWN*`.
+- 11.12.2026: `{$SWAP.UTIL.MAX}` = 5 na TVS-473e – Warning 14:43:42 (`Current: 12.2093 %`), zamknięty 14:48:42 po usunięciu makra.
+- 11.12.2026: *Top items* pokazuje wartości tekstowe (wersje aplikacji).
+
+#### ℹ️ Uwagi projektowe
+
+- Stały indeks `hrStorage` 10 dla swap (jak 11 dla *Memory: Available*); wpisy systemów plików nie są używane – ich indeksy przesuwają się z punktami montowania migawek (ponad 190 na TVS-473e).
+- Nie dodane: partycje systemowe QTS (wysoka zajętość `/mnt/ext` jest normalna), `hrDeviceStatus`/`hrDeviceErrors` (dla dysków nie są podawane), stan dysków USB z QTS-MIB (*Abnormal* na działającym pendrivie), tabela QTS-MIB `10.30` (nieznane znaczenie).
+- Sprawdzenie NFS obejmuje usługę na NAS-ie (od strony LAN), a nie drogę zdalnych klientów.
+- Import 5.0.0 na Zabbix, w którym jest *SNMP QNAP TVS-473e*, nie był sprawdzany; README zaleca ręczną zmianę nazwy szablonu przed importem.
+
+---
 
 ### v4.5.0 – 07.12.2026
 

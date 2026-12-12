@@ -1,12 +1,23 @@
-# Zabbix Template: SNMP QNAP TVS-473e
+# Zabbix Template: QNAP QTS by SNMP
 
-An optimized, native SNMP template for QNAP NAS devices (tested on TVS-473e and TS-251). Designed for production environments: SNMP polling of system health, storage and network, SNMP traps for QTS events, advanced JavaScript preprocessing, context macros and dependency trees to prevent alert fatigue.
+An optimized, native SNMP template for QNAP NAS devices running QTS (tested on TVS-473e and TS-251 with QTS 5.2; QuTS hero not tested). Until version 4.5.0 it was named *SNMP QNAP TVS-473e*. Designed for production environments: SNMP polling of system health, storage and network, SNMP traps for QTS events, advanced JavaScript preprocessing, context macros and dependency trees to prevent alert fatigue.
 
-**Template version:** 4.5.0 (Release)  
+**Template version:** 5.0.0 (Release)  
 **Requires:** Zabbix 8.0+  
 **Author:** Grzegorz Cześnik (grzegorz@net59.pl)
 
 ---
+
+## ✅ What's New in Version 5.0.0 (vs 4.5.0)
+
+No item key, tag or trigger expression of 4.5.0 changed; the template and its dashboard are renamed, import over 4.5.0 adds elements, changes the event name of two triggers and adds widgets. Tested on TVS-473e and TS-251 (QTS 5.2) from 2026-12-07 to 2026-12-12. Version 4.6.0 was not released separately.
+* **New name:** the template is now **QNAP QTS by SNMP** (was *SNMP QNAP TVS-473e*), the dashboard **QNAP QTS Overview** (was *QNAP TVS-473e Overview*), the file `QNAP QTS by SNMP.yaml`. The template works with any QNAP NAS running QTS that answers QTS-MIB, not only the TVS-473e. UUIDs are unchanged.
+* **Previous and new version in the event name:** *Firmware version has changed* and *App {#APPNAME}: Version changed* get the event name `…: {FUNCTION.VALUE2} → {FUNCTION.VALUE1}` – the versions at the time of the change, e.g. *App QVPN: Version changed on QNAP TVS-473e: 3.4.1640 → 3.4.1640-test*. *Operational data* is removed (it showed the current value, not the one at the event). Tested 2026-12-11 on Zabbix 8.0 on both NAS (40 test events each way). A deliberate exception to "no changing values in names": one-off events closed manually.
+* **Swap:** items *Swap: Total*, *Swap: Used* (HOST-RESOURCES-MIB `hrStorage` "Swap space", index 10 on both NAS) and *Swap utilization* (rounded to 0.1 %), trigger *High swap utilization (>{$SWAP.UTIL.MAX}% for 15m)* (Warning, default 50 %). Tested 2026-12-11 with the threshold lowered to 5 % on TVS-473e: problem 14:43, resolved 14:48 after the macro was removed.
+* **NFS service:** item *Service status: NFS (file sharing)* (TCP port 2049, every minute) and trigger *NFS service is down* (High, 3 minutes), switched off per host with `{$QNAP.NFS.CONTROL}` = 0. Tested on TS-251 without NFS: problem 2026-12-08 19:46, resolved 2026-12-11 13:43 after setting the macro to 0.
+* **CPU model:** item *CPU model* (HOST-RESOURCES-MIB `hrDeviceDescr`, index 196608, once a day), shortened by JavaScript (vendor prefix, (R)/(TM), *Embedded*/*CPU*/*Processor* and the integrated graphics name removed) and linked to the inventory field *Hardware*: `AMD R-Series RX-421BD` (TVS-473e), `Intel Celeron J1800 @ 2.41GHz` (TS-251).
+* **Dashboard:** *System Overview* gets *CPU model* in the top row (model, CPU, uptime, firmware, ping, SNMP), *Firmware upgrade*, a *Swap* gauge (yellow from 50 %, red from 80 %) and *QTS applications* (installed versions); *Storage: Logical* gets the *Pool status* honeycomb (green Ready, yellow Warning, red Not ready/Error).
+* **Checked and left out (2026-12-07 – 2026-12-11):** QTS system partitions (`/mnt/ext` at ~92 % is normal for QTS and QTS warns by itself); drive status and error counters from `hrDeviceTable` (not reported for drives); USB drive status from QTS-MIB (a working USB stick shows *Abnormal*).
 
 ## ✅ What's New in Version 4.5.0 (vs 4.4.0)
 
@@ -96,6 +107,16 @@ Versions 3.1.0–3.4.0 were internal work versions and were not published; 4.0.0
 Full list: [CHANGELOG.md](CHANGELOG.md).
 
 ---
+
+## ⬆️ Upgrade notes (4.5.0 → 5.0.0)
+
+* **New template name – import over 4.5.0:** the UUIDs did not change, so Zabbix should match the existing *SNMP QNAP TVS-473e* by UUID and rename it, keeping hosts, items and history. Not tested. To be safe, rename the template by hand before the import: *Data collection → Templates → SNMP QNAP TVS-473e* → *Template name* and *Visible name* = `QNAP QTS by SNMP` → *Update*; then import with *Create new* and *Update existing*. Check afterwards that there is only one template *QNAP QTS by SNMP* and that the hosts are linked to it.
+* **Your own references to the old name** (e.g. actions or maps filtering by template name, or the template name in documentation) must be changed by hand. Trigger expressions inside the template are updated by Zabbix.
+* **Import over 4.5.0** with *Create new* and *Update existing*; nothing is removed, history is kept. Mark *Template dashboards* to get the new widgets.
+* **NAS without NFS:** *NFS service is down* (High) appears 3 minutes after the import. Set `{$QNAP.NFS.CONTROL}` = `0` on that host; the item keeps showing *Down (0)*, only the alert is off.
+* **Swap trigger:** `min(…,15m)` uses history, so after lowering `{$SWAP.UTIL.MAX}` the problem can appear at once.
+* **Event names:** *Version changed* and *Firmware version has changed* problems opened before the import keep their old names; new ones show the previous and the new version. Application event names change at the next run of *QTS Application Discovery* (up to 1 hour).
+* ***CPU model*** fills the host inventory field *Hardware* only if host inventory is set to *Automatic*.
 
 ## ⬆️ Upgrade notes (4.4.0 → 4.5.0)
 
@@ -242,11 +263,13 @@ Volume, pool and interface macros support context, so you can set thresholds for
 | `{$QNAP.APP.NAME.NOT_MATCHES}` | `CHANGE_IF_NEEDED` | Regular expression: QTS applications to skip by name, e.g. `^(ClamAV\|MalwareRemover)$`. |
 | `{$QNAP.DRIVE.ENC.EXCLUDE}` | `^33$` | Regular expression of QNAP enclosure IDs skipped by *Physical Drive Discovery* (33 = USB on QTS 5.2). |
 | `{$QNAP.DRIVE.ENC.USB}` | `^33$` | Regular expression of QNAP enclosure IDs treated as USB by *USB Drive Hardware Discovery* (33 = USB on QTS 5.2). |
+| `{$QNAP.NFS.CONTROL}` | `1` | Alert when the NFS service (TCP port 2049) is down: 1 = yes, 0 = no. Set 0 on hosts without NFS. |
 | `{$QNAP.WEB.PORT}` | `8080` | TCP port of the QTS web interface, used by the service check and the *Open QTS* link. |
 | `{$QNAP.WEB.SCHEME}` | `http` | Scheme of the QTS web interface (`http` or `https`), used by the *Open QTS* link. |
 | `{$SMART.NVME.SPARE.WARN}` | `50` | NVMe available spare (%) below which *NVMe available spare is low* (Warning) is raised. |
 | `{$SMART.NVME.USED.WARN}` | `80` | NVMe wear warning threshold (%, SMART *Percentage Used*). |
 | `{$SMART.POWERON.INFO}` | `220752000` | Drive power-on time (seconds) from which *Drive power-on time is long* (Information) is raised; 220752000 s = 7 years. |
+| `{$SWAP.UTIL.MAX}` | `50` | Swap utilization threshold (%), as a 15-minute minimum. |
 | `{$TEMP.CPU.CRIT}` | `85` | Critical CPU temperature (°C). |
 | `{$TEMP.DISK.CRIT}` | `60` | Critical drive temperature (°C). Context per slot, e.g. `{$TEMP.DISK.CRIT:"HDD5"}`. |
 | `{$TEMP.DISK.WARN}` | `50` | Warning drive temperature (°C). Context per slot, e.g. `{$TEMP.DISK.WARN:"HDD5"}`. |
@@ -290,6 +313,7 @@ All trigger names end with `on {HOST.NAME}` (omitted below). `{volume}` stands f
 | Template | `High ICMP ping loss` | Warning | performance |  |  |
 | Template | `High ICMP ping response time` | Warning | performance |  |  |
 | Template | `SMB service is down` | High | availability |  |  |
+| Template | `NFS service is down` | High | availability |  | off with `{$QNAP.NFS.CONTROL}` = 0 |
 | Template | `QTS web interface is down` | Average | availability |  |  |
 | Template | `CPU usage data is not responding (No data)` | Average | availability |  |  |
 | Template | `High CPU utilization for 10 minutes` | Warning | performance |  |  |
@@ -298,13 +322,14 @@ All trigger names end with `on {HOST.NAME}` (omitted below). `{volume}` stands f
 | Template | `QNAP error` | High | health | ✓ |  |
 | Template | `CPU temperature is high` | Warning | health | ✓ |  |
 | Template | `CPU temperature sensor is not responding (No data)` | Average | availability |  |  |
-| Template | `Firmware version has changed` | Information | audit | ✓ | one problem per change, manual close |
+| Template | `Firmware version has changed` | Information | audit | ✓ | one problem per change, manual close; previous → new version in the event name |
 | Template | `QTS firmware upgrade available` | Information | audit | ✓ | closes after the update |
 | Template | `System temperature is high` | Warning | health |  | disabled |
 | Template | `System temperature sensor is not responding (No data)` | Average | availability |  |  |
 | Template | `System has been restarted` | Warning | availability | ✓ |  |
 | Template | `Memory metrics are not responding (No data)` | Average | availability |  |  |
 | Template | `High memory utilization (>{$MEMORY.UTIL.MAX}% for 5m)` | Average | performance | ✓ |  |
+| Template | `High swap utilization (>{$SWAP.UTIL.MAX}% for 15m)` | Warning | performance | ✓ |  |
 | Template | `No SNMP data collection` | Average | availability |  |  |
 | Template | `SMART attributes are not responding (No data)` | Average | availability |  |  |
 | Template | `USB drives changed` | Warning | audit | ✓ | one problem per change, manual close |
@@ -345,7 +370,7 @@ All trigger names end with `on {HOST.NAME}` (omitted below). `{volume}` stands f
 | Logical Volume | `{volume}: Status is not responding (No data)` | Average | availability |  |  |
 | Logical Volume | `{volume}: Critically low free space` | High | capacity | ✓ |  |
 | Logical Volume | `{volume}: Low free space` | Warning | capacity | ✓ |  |
-| QTS Application | `App {#APPNAME}: Version changed` | Information | audit | ✓ | one problem per change, manual close |
+| QTS Application | `App {#APPNAME}: Version changed` | Information | audit | ✓ | one problem per change, manual close; previous → new version in the event name |
 | Disk Performance | `{volume}: High I/O latency (>{$VOL.LATENCY.WARN:"{#VOLNAME}"} ms for 15m)` | Warning | performance | ✓ |  |
 
 ---
@@ -353,10 +378,10 @@ All trigger names end with `on {HOST.NAME}` (omitted below). `{volume}` stands f
 ## 📊 Dashboard
 
 Built-in multi-page dashboard (slideshow can be started manually):
-* **System Overview:** model, uptime, firmware, Ping/SNMP availability; gauges for CPU, CPU and system temperature, memory; storage health row (drive SMART, RAID groups, pool utilization); *Active Alerts* and *QTS events (SNMP traps)* with the `qts_module` tag.
+* **System Overview:** model, uptime, firmware, Ping/SNMP availability; gauges for CPU, CPU and system temperature, memory; storage health row (drive SMART, RAID groups, pool utilization); *Active Alerts* and *QTS events (SNMP traps)* with the `qts_module` tag; *CPU model* in the top row; *Firmware upgrade*, *Swap* gauge and *QTS applications* (installed versions).
 * **Storage: Physical:** SMART status honeycomb (all drives, including M.2 on QM2 cards), drive temperature graph with trigger lines, hottest drives.
 * **Storage: SMART:** three tables, one row per `/dev` device and attribute: *SMART error counters* (red from 1), *Reallocated sectors and NVMe wear* (yellow from 1 reallocated sector; NVMe yellow from 70 %, red from 80 %) and *Drive age and NVMe health* (power-on time yellow from 5 years, orange from 7 years; available spare; unsafe shutdowns).
-* **Storage: Logical:** RAID group status and space utilization of volumes and pools, free space per pool and per volume, IOPS and latency graphs, time until full per pool and per volume.
+* **Storage: Logical:** RAID group status and space utilization of volumes and pools, free space per pool and per volume, IOPS and latency graphs, time until full per pool and per volume; *Pool status* honeycomb.
 * **Network & Services:** interface status, mirrored traffic graph (in above, out below zero), *Interface Health* (speed and errors per port; yellow on any error, red from 2 errors/s), SMB and QTS web availability, ping response time graph and packet loss.
 * **Hardware Health:** CPU and system temperature over time, per-core utilization, fan status and speed.
 
@@ -364,7 +389,7 @@ Built-in multi-page dashboard (slideshow can be started manually):
 
 ## ⚙️ Installation & Best Practices
 
-1. Download `SNMP QNAP TVS-473e.yaml`.
+1. Download `QNAP QTS by SNMP.yaml`.
 2. In Zabbix 8.0 go to **Data collection → Templates → Import**.
 3. Link the template to the QNAP host; enable SNMPv2c in QTS and use your own community (host macro `{$SNMP_COMMUNITY}`, *Secret text*).
 4. **CRITICAL:** in the host SNMP interface **uncheck `Use bulk requests`**. The QTS SNMP daemon drops bulk requests under heavy I/O, which causes false `[no data]` problems.
@@ -433,8 +458,11 @@ Built-in multi-page dashboard (slideshow can be started manually):
 | Closed pool or firmware problems show the current value in *Operational data* (e.g. `Status: Ready (0)` next to a resolved *Status is Warning*) | `{ITEM.LASTVALUE1}` is resolved when the list is shown, not when the event happened (2026-12-07) | Expected; the value at the time of the event is in the item history |
 | *QTS firmware upgrade available* appears or closes up to 1 hour after QTS finds or installs the update | *Firmware: Upgrade available* is polled every hour (on TS-251: firmware updated about 20:00, closed 20:07, 2026-12-05) | *Execute now* on *Firmware: Upgrade available* |
 | No "update available" for QTS applications | The *latest version* column of applicationsTable is not reliable: it never showed a version newer than the installed one, for QVRProServer and QsyncServer it shows an older one (2026-12-05) | Check updates in App Center |
-| *Firmware version has changed* and *App …: Version changed* do not show the previous version | *Operational data* can show only the last value of an item | The previous version is in the item history |
 | Uninstalled applications stay as disabled items for 30 days | *QTS Application Discovery*: *Disable lost resources* = *Immediately*, *Delete lost resources* = 30 days | Expected; the version history is kept for 30 days |
+| Proxmox (or another remote client) cannot use NFS, but *NFS service is down* shows no problem | The check runs from the Zabbix server to TCP port 2049 on the NAS address in the LAN; a remote client may use another path (e.g. the public address and port forwarding), which the template does not see (2026-12-08) | Check the NFS storage on the client side (e.g. `pvesm status` on Proxmox) |
+| *NFS service is down* shows the port only | `net.tcp.service` checks that TCP port 2049 answers, not the exports or permissions | Expected |
+| *Swap: Total* / *Swap: Used* wrong or *Not supported* on another model | Fixed `hrStorage` index 10, checked on TVS-473e and TS-251 (QTS 5.2, 2026-12-07) | Check `snmpwalk … 1.3.6.1.2.1.25.2.3.1.3` on that NAS |
+| *QTS applications* widget rows are not in alphabetical order | *Top items* orders rows by its own setting; no ordering by item name was found (2026-12-11) | Cosmetic |
 | *System Component Discovery* items may swap enclosures after an expansion unit is connected | Item keys use the index of the enclosure table (`{#SNMPINDEX}`); not tested – no expansion unit available | After connecting one, compare the enclosure *Serial number* with QTS |
 
 ---
@@ -450,15 +478,26 @@ See [CHANGELOG.md](CHANGELOG.md).
 <br>
 <br>
 
-# Szablon Zabbix: SNMP QNAP TVS-473e
+# Szablon Zabbix: QNAP QTS by SNMP
 
 Zoptymalizowany, natywny szablon SNMP dla serwerów NAS firmy QNAP (testowany na modelach TVS-473e oraz TS-251). Zaprojektowany dla środowisk produkcyjnych: odpytywanie SNMP stanu systemu, pamięci masowej i sieci, pułapki SNMP ze zdarzeniami QTS, preprocessing JavaScript, makra z kontekstem oraz drzewa zależności, aby zapobiegać fałszywym alarmom.
 
-**Wersja szablonu:** 4.5.0 (Release)  
+**Wersja szablonu:** 5.0.0 (Release)  
 **Wymagania:** Zabbix 8.0+  
 **Autor:** Grzegorz Cześnik (grzegorz@net59.pl)
 
 ---
+
+## ✅ Co nowego w wersji 5.0.0 (względem 4.5.0)
+
+Żaden klucz itemu, tag ani wyrażenie triggera z 4.5.0 się nie zmienia; szablon i dashboard mają nowe nazwy, import na 4.5.0 dodaje elementy, zmienia nazwę zdarzenia w dwóch triggerach i dodaje widgety. Sprawdzone na TVS-473e i TS-251 (QTS 5.2) od 07.12.2026 do 12.12.2026. Wersja 4.6.0 nie była wydana osobno.
+* **Nowa nazwa:** szablon nazywa się teraz **QNAP QTS by SNMP** (wcześniej *SNMP QNAP TVS-473e*), dashboard **QNAP QTS Overview** (wcześniej *QNAP TVS-473e Overview*), plik `QNAP QTS by SNMP.yaml`. Szablon działa z każdym NAS-em QNAP z QTS, który odpowiada na QTS-MIB, nie tylko z TVS-473e. UUID bez zmian.
+* **Poprzednia i nowa wersja w nazwie zdarzenia:** *Firmware version has changed* i *App {#APPNAME}: Version changed* dostają nazwę zdarzenia `…: {FUNCTION.VALUE2} → {FUNCTION.VALUE1}` – wersje z chwili zmiany, np. *App QVPN: Version changed on QNAP TVS-473e: 3.4.1640 → 3.4.1640-test*. *Operational data* usunięte (pokazywało bieżącą wartość, a nie tę z chwili zdarzenia). Sprawdzone 11.12.2026 na Zabbix 8.0 na obu NAS-ach (po 40 zdarzeń testowych w każdą stronę). Świadomy wyjątek od zasady „bez zmiennych wartości w nazwach”: zdarzenia jednorazowe, zamykane ręcznie.
+* **Swap:** itemy *Swap: Total*, *Swap: Used* (HOST-RESOURCES-MIB `hrStorage` „Swap space”, indeks 10 na obu NAS-ach) i *Swap utilization* (zaokrąglone do 0,1 %), trigger *High swap utilization (>{$SWAP.UTIL.MAX}% for 15m)* (Warning, domyślnie 50 %). Sprawdzone 11.12.2026 z progiem obniżonym do 5 % na TVS-473e: problem 14:43, zamknięty 14:48 po usunięciu makra.
+* **Usługa NFS:** item *Service status: NFS (file sharing)* (port TCP 2049, co minutę) i trigger *NFS service is down* (High, 3 minuty), wyłączany na hoście makrem `{$QNAP.NFS.CONTROL}` = 0. Sprawdzone na TS-251 bez NFS: problem 08.12.2026 19:46, zamknięty 11.12.2026 13:43 po ustawieniu makra na 0.
+* **Model procesora:** item *CPU model* (HOST-RESOURCES-MIB `hrDeviceDescr`, indeks 196608, raz na dobę), skracany JavaScriptem (bez przedrostka producenta, (R)/(TM), słów *Embedded*/*CPU*/*Processor* i nazwy grafiki zintegrowanej), połączony z polem inwentarza *Hardware*: `AMD R-Series RX-421BD` (TVS-473e), `Intel Celeron J1800 @ 2.41GHz` (TS-251).
+* **Dashboard:** *System Overview* dostaje *CPU model* w górnym rzędzie (model, procesor, czas pracy, firmware, ping, SNMP), *Firmware upgrade*, wskaźnik *Swap* (żółty od 50 %, czerwony od 80 %) i *QTS applications* (zainstalowane wersje); *Storage: Logical* dostaje kafelki *Pool status* (zielony Ready, żółty Warning, czerwony Not ready/Error).
+* **Sprawdzone i pominięte (07.12.2026 – 11.12.2026):** partycje systemowe QTS (`/mnt/ext` ok. 92 % to normalny stan QTS, a QTS sam ostrzega o braku miejsca); stan i liczniki błędów dysków z `hrDeviceTable` (dla dysków nie są podawane); stan dysków USB z QTS-MIB (działający pendrive ma *Abnormal*).
 
 ## ✅ Co nowego w wersji 4.5.0 (względem 4.4.0)
 
@@ -548,6 +587,16 @@ Wersje 3.1.0–3.4.0 były wewnętrznymi wersjami roboczymi i nie zostały opubl
 Pełna lista: [CHANGELOG.md](CHANGELOG.md).
 
 ---
+
+## ⬆️ Uwagi do aktualizacji (4.5.0 → 5.0.0)
+
+* **Nowa nazwa szablonu – import na 4.5.0:** UUID się nie zmieniły, więc Zabbix powinien rozpoznać istniejący *SNMP QNAP TVS-473e* po UUID i zmienić mu nazwę, zachowując hosty, itemy i historię. Niesprawdzone. Dla pewności zmień nazwę szablonu ręcznie przed importem: *Data collection → Templates → SNMP QNAP TVS-473e* → *Template name* i *Visible name* = `QNAP QTS by SNMP` → *Update*; potem import z *Create new* i *Update existing*. Po imporcie sprawdź, że jest tylko jeden szablon *QNAP QTS by SNMP* i że hosty są z nim połączone.
+* **Własne odwołania do starej nazwy** (np. akcje albo mapy filtrujące po nazwie szablonu, nazwa w dokumentacji) trzeba zmienić ręcznie. Wyrażenia triggerów w szablonie Zabbix zmienia sam.
+* **Import na 4.5.0** z *Create new* i *Update existing*; nic nie znika, historia zostaje. Zaznacz *Template dashboards*, aby dostać nowe widgety.
+* **NAS bez NFS:** 3 minuty po imporcie pojawi się *NFS service is down* (High). Ustaw na tym hoście `{$QNAP.NFS.CONTROL}` = `0`; item dalej pokazuje *Down (0)*, wyłączony jest tylko alarm.
+* **Trigger swap:** `min(…,15m)` korzysta z historii, więc po obniżeniu `{$SWAP.UTIL.MAX}` problem może pojawić się od razu.
+* **Nazwy zdarzeń:** problemy *Version changed* i *Firmware version has changed* otwarte przed importem zachowują stare nazwy; nowe pokazują poprzednią i nową wersję. Nazwy zdarzeń aplikacji zmieniają się przy najbliższym przebiegu *QTS Application Discovery* (do godziny).
+* ***CPU model*** wypełnia pole inwentarza *Hardware* tylko przy inwentarzu hosta ustawionym na *Automatic*.
 
 ## ⬆️ Uwagi do aktualizacji (4.4.0 → 4.5.0)
 
@@ -694,11 +743,13 @@ Makra dla wolumenów, pul i interfejsów obsługują kontekst, więc próg dla p
 | `{$QNAP.APP.NAME.NOT_MATCHES}` | `CHANGE_IF_NEEDED` | Wyrażenie regularne: aplikacje QTS pomijane po nazwie, np. `^(ClamAV\|MalwareRemover)$`. |
 | `{$QNAP.DRIVE.ENC.EXCLUDE}` | `^33$` | Wyrażenie regularne ID jednostek QNAP pomijanych przez *Physical Drive Discovery* (33 = USB w QTS 5.2). |
 | `{$QNAP.DRIVE.ENC.USB}` | `^33$` | Wyrażenie regularne ID jednostek QNAP traktowanych jako USB przez *USB Drive Hardware Discovery* (33 = USB w QTS 5.2). |
+| `{$QNAP.NFS.CONTROL}` | `1` | Alarm, gdy usługa NFS (port TCP 2049) nie działa: 1 = tak, 0 = nie. Ustaw 0 na hostach bez NFS. |
 | `{$QNAP.WEB.PORT}` | `8080` | Port TCP interfejsu WWW QTS, używany do sprawdzenia usługi i w linku *Open QTS*. |
 | `{$QNAP.WEB.SCHEME}` | `http` | Protokół interfejsu WWW QTS (`http` albo `https`), używany w linku *Open QTS*. |
 | `{$SMART.NVME.SPARE.WARN}` | `50` | Zapas komórek NVMe (%), poniżej którego powstaje *NVMe available spare is low* (Warning). |
 | `{$SMART.NVME.USED.WARN}` | `80` | Próg ostrzeżenia o zużyciu dysku NVMe (%, SMART *Percentage Used*). |
 | `{$SMART.POWERON.INFO}` | `220752000` | Czas pracy dysku (sekundy), od którego powstaje *Drive power-on time is long* (Information); 220752000 s = 7 lat. |
+| `{$SWAP.UTIL.MAX}` | `50` | Próg wykorzystania swap (%), jako minimum z 15 minut. |
 | `{$TEMP.CPU.CRIT}` | `85` | Krytyczna temperatura CPU (°C). |
 | `{$TEMP.DISK.CRIT}` | `60` | Krytyczna temperatura dysku (°C). Kontekst dla slotu, np. `{$TEMP.DISK.CRIT:"HDD5"}`. |
 | `{$TEMP.DISK.WARN}` | `50` | Ostrzegawcza temperatura dysku (°C). Kontekst dla slotu, np. `{$TEMP.DISK.WARN:"HDD5"}`. |
@@ -742,6 +793,7 @@ Wszystkie nazwy triggerów kończą się na `on {HOST.NAME}` (pominięte poniże
 | Template | `High ICMP ping loss` | Warning | performance |  |  |
 | Template | `High ICMP ping response time` | Warning | performance |  |  |
 | Template | `SMB service is down` | High | availability |  |  |
+| Template | `NFS service is down` | High | availability |  | wyłączany `{$QNAP.NFS.CONTROL}` = 0 |
 | Template | `QTS web interface is down` | Average | availability |  |  |
 | Template | `CPU usage data is not responding (No data)` | Average | availability |  |  |
 | Template | `High CPU utilization for 10 minutes` | Warning | performance |  |  |
@@ -750,13 +802,14 @@ Wszystkie nazwy triggerów kończą się na `on {HOST.NAME}` (pominięte poniże
 | Template | `QNAP error` | High | health | ✓ |  |
 | Template | `CPU temperature is high` | Warning | health | ✓ |  |
 | Template | `CPU temperature sensor is not responding (No data)` | Average | availability |  |  |
-| Template | `Firmware version has changed` | Information | audit | ✓ | jeden problem na zmianę, zamykany ręcznie |
+| Template | `Firmware version has changed` | Information | audit | ✓ | jeden problem na zmianę, zamykany ręcznie; poprzednia → nowa wersja w nazwie zdarzenia |
 | Template | `QTS firmware upgrade available` | Information | audit | ✓ | zamyka się po aktualizacji |
 | Template | `System temperature is high` | Warning | health |  | wyłączony |
 | Template | `System temperature sensor is not responding (No data)` | Average | availability |  |  |
 | Template | `System has been restarted` | Warning | availability | ✓ |  |
 | Template | `Memory metrics are not responding (No data)` | Average | availability |  |  |
 | Template | `High memory utilization (>{$MEMORY.UTIL.MAX}% for 5m)` | Average | performance | ✓ |  |
+| Template | `High swap utilization (>{$SWAP.UTIL.MAX}% for 15m)` | Warning | performance | ✓ |  |
 | Template | `No SNMP data collection` | Average | availability |  |  |
 | Template | `SMART attributes are not responding (No data)` | Average | availability |  |  |
 | Template | `USB drives changed` | Warning | audit | ✓ | jeden problem na zmianę, zamykany ręcznie |
@@ -797,7 +850,7 @@ Wszystkie nazwy triggerów kończą się na `on {HOST.NAME}` (pominięte poniże
 | Logical Volume | `{volume}: Status is not responding (No data)` | Average | availability |  |  |
 | Logical Volume | `{volume}: Critically low free space` | High | capacity | ✓ |  |
 | Logical Volume | `{volume}: Low free space` | Warning | capacity | ✓ |  |
-| QTS Application | `App {#APPNAME}: Version changed` | Information | audit | ✓ | jeden problem na zmianę, zamykany ręcznie |
+| QTS Application | `App {#APPNAME}: Version changed` | Information | audit | ✓ | jeden problem na zmianę, zamykany ręcznie; poprzednia → nowa wersja w nazwie zdarzenia |
 | Disk Performance | `{volume}: High I/O latency (>{$VOL.LATENCY.WARN:"{#VOLNAME}"} ms for 15m)` | Warning | performance | ✓ |  |
 
 ---
@@ -805,10 +858,10 @@ Wszystkie nazwy triggerów kończą się na `on {HOST.NAME}` (pominięte poniże
 ## 📊 Dashboard
 
 Wbudowany, wielostronicowy dashboard (pokaz slajdów można włączyć ręcznie):
-* **System Overview:** model, czas pracy, firmware, dostępność Ping/SNMP; wskaźniki CPU, temperatury CPU i systemu, pamięci; rząd stanu pamięci masowej (SMART dysków, grupy RAID, zajętość pul); *Active Alerts* i *QTS events (SNMP traps)* z tagiem `qts_module`.
+* **System Overview:** model, czas pracy, firmware, dostępność Ping/SNMP; wskaźniki CPU, temperatury CPU i systemu, pamięci; rząd stanu pamięci masowej (SMART dysków, grupy RAID, zajętość pul); *Active Alerts* i *QTS events (SNMP traps)* z tagiem `qts_module`; *CPU model* w górnym rzędzie; *Firmware upgrade*, wskaźnik *Swap* i *QTS applications* (zainstalowane wersje).
 * **Storage: Physical:** statusy SMART na kafelkach Honeycomb (wszystkie dyski, także M.2 na kartach QM2), wykres temperatur dysków z liniami progów, najgorętsze dyski.
 * **Storage: SMART:** trzy tabele, jeden wiersz na urządzenie `/dev` i atrybut: *SMART error counters* (czerwone od 1), *Reallocated sectors and NVMe wear* (żółte od 1 realokowanego sektora; NVMe żółte od 70 %, czerwone od 80 %) i *Drive age and NVMe health* (czas pracy żółty od 5 lat, pomarańczowy od 7 lat; zapas komórek; nieczyste wyłączenia).
-* **Storage: Logical:** status grup RAID i zajętość wolumenów i pul, wolne miejsce każdej puli i każdego wolumenu, wykresy IOPS i opóźnienia, czas do zapełnienia każdej puli i każdego wolumenu.
+* **Storage: Logical:** status grup RAID i zajętość wolumenów i pul, wolne miejsce każdej puli i każdego wolumenu, wykresy IOPS i opóźnienia, czas do zapełnienia każdej puli i każdego wolumenu; kafelki *Pool status*.
 * **Network & Services:** status interfejsów, lustrzany wykres ruchu (przychodzący nad zerem, wychodzący pod zerem), *Interface Health* (prędkość i błędy każdego portu; żółty przy każdym błędzie, czerwony od 2 błędów/s), dostępność SMB i WWW QTS, wykres czasu odpowiedzi pingu i strata pakietów.
 * **Hardware Health:** temperatura CPU i systemu w czasie, obciążenie rdzeni, status i prędkość wentylatorów.
 
@@ -816,7 +869,7 @@ Wbudowany, wielostronicowy dashboard (pokaz slajdów można włączyć ręcznie)
 
 ## ⚙️ Instalacja i dobre praktyki
 
-1. Pobierz plik `SNMP QNAP TVS-473e.yaml`.
+1. Pobierz plik `QNAP QTS by SNMP.yaml`.
 2. W Zabbix 8.0 przejdź do **Data collection → Templates → Import**.
 3. Powiąż szablon z hostem QNAP; w QTS włącz SNMPv2c i użyj własnego community (makro hosta `{$SNMP_COMMUNITY}`, *Secret text*).
 4. **KRYTYCZNE:** w interfejsie SNMP hosta **odznacz `Use bulk requests`**. Demon SNMP w QTS odrzuca zapytania zbiorcze pod dużym obciążeniem I/O, co daje fałszywe problemy `[no data]`.
@@ -885,8 +938,11 @@ Wbudowany, wielostronicowy dashboard (pokaz slajdów można włączyć ręcznie)
 | Zamknięte problemy puli albo firmware pokazują bieżącą wartość w *Operational data* (np. `Status: Ready (0)` przy zamkniętym *Status is Warning*) | `{ITEM.LASTVALUE1}` jest liczony przy wyświetleniu listy, a nie w chwili zdarzenia (07.12.2026) | Oczekiwane; wartość z chwili zdarzenia jest w historii itemu |
 | *QTS firmware upgrade available* pojawia się albo zamyka do godziny po tym, jak QTS znajdzie albo zainstaluje aktualizację | *Firmware: Upgrade available* jest odpytywany co godzinę (na TS-251: aktualizacja ok. 20:00, zamknięcie 20:07, 05.12.2026) | *Execute now* na *Firmware: Upgrade available* |
 | Brak „dostępnej aktualizacji” aplikacji QTS | Kolumna *latest version* tabeli applicationsTable jest niewiarygodna: nigdy nie pokazała wersji nowszej od zainstalowanej, dla QVRProServer i QsyncServer pokazuje starszą (05.12.2026) | Sprawdzaj aktualizacje w App Center |
-| *Firmware version has changed* i *App …: Version changed* nie pokazują poprzedniej wersji | *Operational data* może pokazać tylko ostatnią wartość itemu | Poprzednia wersja jest w historii itemu |
 | Odinstalowane aplikacje zostają jako wyłączone itemy przez 30 dni | *QTS Application Discovery*: *Disable lost resources* = *Immediately*, *Delete lost resources* = 30 dni | Oczekiwane; historia wersji zostaje na 30 dni |
+| Proxmox (albo inny zdalny klient) nie może korzystać z NFS, a *NFS service is down* nie ma problemu | Sprawdzenie idzie z serwera Zabbix na port TCP 2049 pod adresem NAS-a w LAN; zdalny klient może łączyć się inną drogą (np. adres publiczny i przekierowanie portu), której szablon nie widzi (08.12.2026) | Sprawdzaj magazyn NFS po stronie klienta (np. `pvesm status` na Proxmoxie) |
+| *NFS service is down* sprawdza tylko port | `net.tcp.service` sprawdza, czy port TCP 2049 odpowiada, a nie eksporty ani uprawnienia | Oczekiwane |
+| *Swap: Total* / *Swap: Used* złe albo *Not supported* na innym modelu | Stały indeks `hrStorage` 10, sprawdzony na TVS-473e i TS-251 (QTS 5.2, 07.12.2026) | Sprawdź `snmpwalk … 1.3.6.1.2.1.25.2.3.1.3` na tym NAS-ie |
+| Wiersze widgetu *QTS applications* nie są alfabetycznie | *Top items* sortuje wiersze według własnego ustawienia; sortowania po nazwie itemu nie znaleziono (11.12.2026) | Kosmetyka |
 | Itemy *System Component Discovery* mogą zamienić się obudowami po podłączeniu jednostki rozszerzającej | Klucze itemów używają indeksu tabeli obudów (`{#SNMPINDEX}`); nie sprawdzone – brak jednostki rozszerzającej | Po podłączeniu porównaj *Serial number* obudów z QTS |
 
 ---
