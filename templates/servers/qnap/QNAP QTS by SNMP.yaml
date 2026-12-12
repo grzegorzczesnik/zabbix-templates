@@ -8,11 +8,11 @@ zabbix_export:
       template: 'QNAP QTS by SNMP'
       name: 'QNAP QTS by SNMP'
       description: |
-        EN: Monitoring of QNAP NAS running QTS over SNMP: system health (CPU, memory, swap, temperatures, fans, uptime, firmware), storage (physical drives with SMART, RAID groups, storage pools, logical volumes and their performance), network interfaces, external USB/eSATA drives, QTS applications, SMB/NFS/web services and SNMP traps split by QTS event level (Error, Warning, other). Tested on TVS-473e and TS-251 with QTS 5.2; QuTS hero not tested. Traps require snmptrapd with zabbix_trap_handler.sh on the Zabbix server or proxy and QTS trap settings pointing to it - see README. Thresholds are set in template macros.
-        PL: Monitoring NAS-ów QNAP z QTS przez SNMP: stan systemu (CPU, pamięć, swap, temperatury, wentylatory, czas pracy, firmware), pamięć masowa (dyski fizyczne ze SMART, grupy RAID, pule pamięci, wolumeny logiczne i ich wydajność), interfejsy sieciowe, dyski zewnętrzne USB/eSATA, aplikacje QTS, usługi SMB/NFS/WWW oraz pułapki SNMP rozdzielone według poziomu zdarzenia QTS (Error, Warning, pozostałe). Sprawdzone na TVS-473e i TS-251 z QTS 5.2; QuTS hero niesprawdzone. Pułapki wymagają snmptrapd z zabbix_trap_handler.sh na serwerze lub proxy Zabbix oraz ustawienia pułapek w QTS na ich adres - patrz README. Progi ustawia się w makrach szablonu.
+        EN: Monitoring of QNAP NAS running QTS over SNMP: system health (CPU, memory, swap, temperatures, fans, uptime, firmware), storage (physical drives with SMART, RAID groups, storage pools, logical volumes and their performance), network interfaces, external USB/eSATA drives, QTS applications, SMB/NFS/web services and SNMP traps split by QTS event level (Error, Warning, other). Tested on TVS-473e and TS-251 with QTS 5.2; QuTS hero not tested. Traps require snmptrapd with zabbix_trap_handler.sh on the Zabbix server or proxy and QTS trap settings pointing to it - see README. Thresholds are set in template macros. Project page: https://github.com/grzegorzczesnik/zabbix-templates/tree/main/templates/servers/qnap
+        PL: Monitoring NAS-ów QNAP z QTS przez SNMP: stan systemu (CPU, pamięć, swap, temperatury, wentylatory, czas pracy, firmware), pamięć masowa (dyski fizyczne ze SMART, grupy RAID, pule pamięci, wolumeny logiczne i ich wydajność), interfejsy sieciowe, dyski zewnętrzne USB/eSATA, aplikacje QTS, usługi SMB/NFS/WWW oraz pułapki SNMP rozdzielone według poziomu zdarzenia QTS (Error, Warning, pozostałe). Sprawdzone na TVS-473e i TS-251 z QTS 5.2; QuTS hero niesprawdzone. Pułapki wymagają snmptrapd z zabbix_trap_handler.sh na serwerze lub proxy Zabbix oraz ustawienia pułapek w QTS na ich adres - patrz README. Progi ustawia się w makrach szablonu. Strona projektu: https://github.com/grzegorzczesnik/zabbix-templates/tree/main/templates/servers/qnap
       vendor:
         name: 'Grzegorz Cześnik - grzegorz@net59.pl'
-        version: 5.0.0
+        version: 5.1.0
       groups:
         - name: Templates
       items:
@@ -163,23 +163,6 @@ zabbix_export:
               value: application
             - tag: scope
               value: availability
-          triggers:
-            - uuid: 9d13dfccfe574f6f9fd9b3d58a37756e
-              expression: 'max(/QNAP QTS by SNMP/net.tcp.service[tcp,,2049],3m)=0 and {$QNAP.NFS.CONTROL}=1'
-              name: 'NFS service is down on {HOST.NAME}'
-              opdata: 'Current state: {ITEM.VALUE}'
-              priority: HIGH
-              description: |
-                EN: The NFS file sharing service has not responded on TCP port 2049 for the last 3 minutes; backups and clients using NFS (e.g. Proxmox) fail. Possible causes: the service was stopped in QTS, a firewall blocks port 2049, or the NAS is overloaded. Check in QTS: Control Panel - Network & File Services - Win/Mac/NFS/WebDAV - NFS Service. If NFS is not used on this NAS, set {$QNAP.NFS.CONTROL} = 0 on the host.
-                PL: Usługa udostępniania plików NFS nie odpowiada na porcie TCP 2049 przez ostatnie 3 minuty; kopie i klienci korzystający z NFS (np. Proxmox) nie działają. Możliwe przyczyny: usługa została zatrzymana w QTS, firewall blokuje port 2049 albo NAS jest przeciążony. Sprawdź w QTS: Panel sterowania - Usługi sieciowe i plików - Win/Mac/NFS/WebDAV - Usługa NFS. Jeśli NFS nie jest używany na tym NAS-ie, ustaw na hoście {$QNAP.NFS.CONTROL} = 0.
-              dependencies:
-                - name: 'Host is unavailable on {HOST.NAME}'
-                  expression: 'max(/QNAP QTS by SNMP/icmpping,3m)=0'
-              tags:
-                - tag: component
-                  value: application
-                - tag: scope
-                  value: availability
         - uuid: 0b96ee5a3cb04c5ca5c16113972076c0
           name: 'Service status: QTS web interface (port {$QNAP.WEB.PORT})'
           type: SIMPLE
@@ -421,6 +404,28 @@ zabbix_export:
                   value: system
                 - tag: scope
                   value: audit
+        - uuid: 7ac853c4443445dabd976894cabaef42
+          name: 'Service status: NFS v2/v3 enabled in QTS'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.55062.1.14.1.0
+          key: qnap.nfs.enabled
+          delay: 1h
+          history: 90d
+          trends: '0'
+          description: |
+            EN: Whether the NFS v2/v3 service is enabled in QTS (QTS-MIB nfsV2V3IsEnabled): 0 = No, 1 = Yes. Used by the trigger "NFS service is down" so that it stays silent on a NAS without NFS. NFS v4 has its own setting in QTS, which QTS 5.2 does not report over SNMP. OID: 1.3.6.1.4.1.55062.1.14.1.0
+            PL: Czy usługa NFS v2/v3 jest włączona w QTS (QTS-MIB nfsV2V3IsEnabled): 0 = No, 1 = Yes. Używane przez trigger "NFS service is down", żeby milczał na NAS-ie bez NFS. NFS v4 ma w QTS osobne ustawienie, którego QTS 5.2 nie podaje przez SNMP. OID: 1.3.6.1.4.1.55062.1.14.1.0
+          valuemap:
+            name: 'QNAP Service Enabled'
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          tags:
+            - tag: component
+              value: application
+            - tag: scope
+              value: inventory
         - uuid: 888a5af405bc443b8b0d3a2bc150d87c
           name: 'SMART attributes: Raw data'
           type: SNMP_AGENT
@@ -493,6 +498,284 @@ zabbix_export:
                   value: disk
                 - tag: scope
                   value: availability
+        - uuid: 9ff51c1337ba4b2281dbfb026feb56a7
+          name: 'UPS: Battery charge'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.55062.1.13.7.0
+          key: qnap.ups.battery.charge
+          delay: 2m
+          history: 90d
+          units: '%'
+          description: |
+            EN: UPS battery charge in percent (QTS-MIB upsBatteryCharge). 100 % while on mains power; behaviour on battery not verified yet. OID: 1.3.6.1.4.1.55062.1.13.7.0
+            PL: Naładowanie baterii UPS-a w procentach (QTS-MIB upsBatteryCharge). 100 % przy zasilaniu z sieci; zachowanie przy pracy na baterii jeszcze niesprawdzone. OID: 1.3.6.1.4.1.55062.1.13.7.0
+          preprocessing:
+            - type: CHECK_NOT_SUPPORTED
+              parameters:
+                - '-1'
+            - type: REGEX
+              parameters:
+                - '^\s*([0-9]+)\s*$'
+                - \1
+              error_handler: DISCARD_VALUE
+          tags:
+            - tag: component
+              value: power
+            - tag: scope
+              value: capacity
+        - uuid: 7d8edf01702a42f2939717aceaaaee6e
+          name: 'UPS: Battery type'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.55062.1.13.9.0
+          key: qnap.ups.battery.type
+          delay: 1h
+          history: 90d
+          value_type: CHAR
+          description: |
+            EN: UPS battery type reported by the UPS (QTS-MIB upsBatteryType), e.g. PbAc = lead-acid. OID: 1.3.6.1.4.1.55062.1.13.9.0
+            PL: Typ baterii UPS-a raportowany przez UPS (QTS-MIB upsBatteryType), np. PbAc = kwasowo-ołowiowa. OID: 1.3.6.1.4.1.55062.1.13.9.0
+          preprocessing:
+            - type: CHECK_NOT_SUPPORTED
+              parameters:
+                - '-1'
+            - type: TRIM
+              parameters:
+                - ' '
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          tags:
+            - tag: component
+              value: power
+            - tag: scope
+              value: inventory
+        - uuid: b94bb83e05f64a9abe861d09cfdf8c9d
+          name: 'UPS: Battery charge warning level'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.55062.1.13.8.0
+          key: qnap.ups.battery.warn
+          delay: 1h
+          history: 90d
+          units: '%'
+          description: |
+            EN: Battery charge level (%) below which the UPS itself reports a low battery (QTS-MIB upsBatteryChargeWarningLevel); used by the trigger "UPS battery charge is below the warning level". OID: 1.3.6.1.4.1.55062.1.13.8.0
+            PL: Poziom naładowania baterii (%), poniżej którego sam UPS zgłasza słabą baterię (QTS-MIB upsBatteryChargeWarningLevel); używany przez trigger "UPS battery charge is below the warning level". OID: 1.3.6.1.4.1.55062.1.13.8.0
+          preprocessing:
+            - type: CHECK_NOT_SUPPORTED
+              parameters:
+                - '-1'
+            - type: REGEX
+              parameters:
+                - '^\s*([0-9]+)\s*$'
+                - \1
+              error_handler: DISCARD_VALUE
+          tags:
+            - tag: component
+              value: power
+            - tag: scope
+              value: capacity
+        - uuid: e6058fb2b1af43c288f5079a1b4511ae
+          name: 'UPS: Connection'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.55062.1.13.1.0
+          key: qnap.ups.connected
+          delay: 2m
+          history: 90d
+          value_type: FLOAT
+          trends: '0'
+          description: |
+            EN: Whether QTS detects the UPS connected to the NAS (QTS-MIB upsStatus): 1 = Connected, -1 = Not detected (e.g. USB cable unplugged). Verified on TVS-473e with a USB UPS: the value changes within about a minute. Behaviour when running on battery not verified. OID: 1.3.6.1.4.1.55062.1.13.1.0
+            PL: Czy QTS wykrywa UPS podłączony do NAS-a (QTS-MIB upsStatus): 1 = Connected, -1 = Not detected (np. odłączony kabel USB). Sprawdzone na TVS-473e z UPS-em na USB: wartość zmienia się w ciągu około minuty. Zachowanie przy pracy na baterii niesprawdzone. OID: 1.3.6.1.4.1.55062.1.13.1.0
+          valuemap:
+            name: 'QNAP UPS Connection'
+          tags:
+            - tag: component
+              value: power
+            - tag: scope
+              value: availability
+          triggers:
+            - uuid: 4dbcb9337ce244b19edb766fc74a38f2
+              expression: 'last(/QNAP QTS by SNMP/qnap.ups.connected)=-1 and {$QNAP.UPS.CONTROL}=1'
+              name: 'UPS is not detected on {HOST.NAME}'
+              opdata: 'Current state: {ITEM.VALUE}'
+              priority: AVERAGE
+              description: |
+                EN: QTS does not detect the UPS connected to this NAS. Without the UPS signal the NAS will not shut down safely on a power failure. Possible causes: the USB cable was unplugged, the UPS was switched off, or the network UPS server is unreachable. Check in QTS: Control Panel - System - External Device - UPS. If this NAS has no UPS, set {$QNAP.UPS.CONTROL} = 0 on the host.
+                PL: QTS nie wykrywa UPS-a podłączonego do tego NAS-a. Bez sygnału z UPS-a NAS nie wyłączy się bezpiecznie przy zaniku zasilania. Możliwe przyczyny: odłączony kabel USB, wyłączony UPS albo nieosiągalny sieciowy serwer UPS. Sprawdź w QTS: Panel sterowania - System - Urządzenia zewnętrzne - UPS. Jeśli ten NAS nie ma UPS-a, ustaw na hoście {$QNAP.UPS.CONTROL} = 0.
+              dependencies:
+                - name: 'No SNMP data collection on {HOST.NAME}'
+                  expression: 'max(/QNAP QTS by SNMP/zabbix[host,snmp,available],5m)=0'
+              tags:
+                - tag: component
+                  value: power
+                - tag: scope
+                  value: availability
+        - uuid: 707d3c6cf36b4b4faa03ed26ef6d2185
+          name: 'UPS: Load'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.55062.1.13.6.0
+          key: qnap.ups.load
+          delay: 2m
+          history: 90d
+          units: '%'
+          description: |
+            EN: UPS output load in percent of its capacity (QTS-MIB upsLoadPercentage, sent as text and converted to a number). OID: 1.3.6.1.4.1.55062.1.13.6.0
+            PL: Obciążenie wyjścia UPS-a w procentach jego mocy (QTS-MIB upsLoadPercentage, przesyłane jako tekst i zamieniane na liczbę). OID: 1.3.6.1.4.1.55062.1.13.6.0
+          preprocessing:
+            - type: CHECK_NOT_SUPPORTED
+              parameters:
+                - '-1'
+            - type: REGEX
+              parameters:
+                - '^\s*([0-9]+)\s*$'
+                - \1
+              error_handler: DISCARD_VALUE
+          tags:
+            - tag: component
+              value: power
+            - tag: scope
+              value: performance
+          triggers:
+            - uuid: 95c8f02abb614131a820e8eeb851e95f
+              expression: 'min(/QNAP QTS by SNMP/qnap.ups.load,15m)>{$QNAP.UPS.LOAD.MAX} and {$QNAP.UPS.CONTROL}=1'
+              name: 'High UPS load (>{$QNAP.UPS.LOAD.MAX}% for 15m) on {HOST.NAME}'
+              opdata: 'Load: {ITEM.LASTVALUE1}'
+              priority: WARNING
+              description: |
+                EN: The UPS load has been above {$QNAP.UPS.LOAD.MAX}% for 15 minutes. A high load shortens the runtime on battery and the NAS may not have time to shut down safely. Check what else is connected to this UPS.
+                PL: Obciążenie UPS-a przekracza {$QNAP.UPS.LOAD.MAX}% od 15 minut. Wysokie obciążenie skraca czas pracy na baterii i NAS może nie zdążyć bezpiecznie się wyłączyć. Sprawdź, co jeszcze jest podłączone do tego UPS-a.
+              dependencies:
+                - name: 'UPS is not detected on {HOST.NAME}'
+                  expression: 'last(/QNAP QTS by SNMP/qnap.ups.connected)=-1 and {$QNAP.UPS.CONTROL}=1'
+              tags:
+                - tag: component
+                  value: power
+                - tag: scope
+                  value: performance
+        - uuid: c8940e56335a463f99f508b0806bddc0
+          name: 'UPS: Manufacture date'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.55062.1.13.5.0
+          key: qnap.ups.mfr_date
+          delay: 1h
+          history: 90d
+          value_type: CHAR
+          description: |
+            EN: UPS manufacture date reported by the UPS (QTS-MIB upsManufacturerDate, format YYYY/MM/DD); helps to judge the age of the battery. OID: 1.3.6.1.4.1.55062.1.13.5.0
+            PL: Data produkcji UPS-a raportowana przez UPS (QTS-MIB upsManufacturerDate, format RRRR/MM/DD); pomaga ocenić wiek baterii. OID: 1.3.6.1.4.1.55062.1.13.5.0
+          preprocessing:
+            - type: CHECK_NOT_SUPPORTED
+              parameters:
+                - '-1'
+            - type: TRIM
+              parameters:
+                - ' '
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          tags:
+            - tag: component
+              value: power
+            - tag: scope
+              value: inventory
+        - uuid: fe8a71045b1e46a1914bfea974918594
+          name: 'UPS: Model'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.55062.1.13.2.0
+          key: qnap.ups.model
+          delay: 1h
+          history: 90d
+          value_type: CHAR
+          description: |
+            EN: UPS model reported by QTS (QTS-MIB upsModel, read from the UPS by the NUT driver on the NAS). Not shown by snmpwalk, but answers a direct GET. OID: 1.3.6.1.4.1.55062.1.13.2.0
+            PL: Model UPS-a raportowany przez QTS (QTS-MIB upsModel, odczytywany z UPS-a przez sterownik NUT na NAS-ie). Nie widać go w snmpwalk, ale odpowiada na bezpośredni GET. OID: 1.3.6.1.4.1.55062.1.13.2.0
+          preprocessing:
+            - type: CHECK_NOT_SUPPORTED
+              parameters:
+                - '-1'
+            - type: TRIM
+              parameters:
+                - ' '
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          tags:
+            - tag: component
+              value: power
+            - tag: scope
+              value: inventory
+        - uuid: 1abac654bf6c469fb425c3c4b5120134
+          name: 'UPS: Serial number'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.55062.1.13.4.0
+          key: qnap.ups.serial
+          delay: 1h
+          history: 90d
+          value_type: CHAR
+          description: |
+            EN: UPS serial number reported by QTS (QTS-MIB upsDeviceSerial). OID: 1.3.6.1.4.1.55062.1.13.4.0
+            PL: Numer seryjny UPS-a raportowany przez QTS (QTS-MIB upsDeviceSerial). OID: 1.3.6.1.4.1.55062.1.13.4.0
+          preprocessing:
+            - type: CHECK_NOT_SUPPORTED
+              parameters:
+                - '-1'
+            - type: TRIM
+              parameters:
+                - ' '
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          tags:
+            - tag: component
+              value: power
+            - tag: scope
+              value: inventory
+        - uuid: 0bd43dbad540405fa61b95d173a681f4
+          name: 'UPS: Status'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.55062.1.12.20.0
+          key: qnap.ups.status
+          delay: 2m
+          history: 90d
+          value_type: CHAR
+          description: |
+            EN: UPS status text reported by QTS (QTS-MIB sysUPSStatus). Observed values: "ok" (UPS detected), "unknown" (UPS not detected). The text for running on battery is not known yet. OID: 1.3.6.1.4.1.55062.1.12.20.0
+            PL: Tekstowy status UPS-a raportowany przez QTS (QTS-MIB sysUPSStatus). Zaobserwowane wartości: "ok" (UPS wykryty), "unknown" (UPS niewykryty). Tekst dla pracy na baterii nie jest jeszcze znany. OID: 1.3.6.1.4.1.55062.1.12.20.0
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          tags:
+            - tag: component
+              value: power
+            - tag: scope
+              value: health
+        - uuid: 467aa0f4dd6c45d993a380b120f68ebb
+          name: 'UPS: Manufacturer'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.55062.1.13.3.0
+          key: qnap.ups.vendor
+          delay: 1h
+          history: 90d
+          value_type: CHAR
+          description: |
+            EN: UPS manufacturer reported by QTS (QTS-MIB upsDeviceManufacturer). OID: 1.3.6.1.4.1.55062.1.13.3.0
+            PL: Producent UPS-a raportowany przez QTS (QTS-MIB upsDeviceManufacturer). OID: 1.3.6.1.4.1.55062.1.13.3.0
+          preprocessing:
+            - type: CHECK_NOT_SUPPORTED
+              parameters:
+                - '-1'
+            - type: TRIM
+              parameters:
+                - ' '
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          tags:
+            - tag: component
+              value: power
+            - tag: scope
+              value: inventory
         - uuid: e2fc1579773243c8a02ff348b4f67e42
           name: 'USB drives: Connected count'
           type: DEPENDENT
@@ -3230,6 +3513,27 @@ zabbix_export:
                       value: storage
                     - tag: scope
                       value: availability
+            - uuid: c946b4784bbd4672ac17ff162a5e15bd
+              name: '{{#VOLUMENAME}.regsub("^[[]Volume (.+), (Pool [0-9]+)[]]$", "\1 (\2)")}: Thin volume'
+              type: SNMP_AGENT
+              snmp_oid: '1.3.6.1.4.1.55062.1.10.9.1.7.{#SNMPINDEX}'
+              key: 'qnap.volume.thin[{#SNMPINDEX}]'
+              delay: 1h
+              trends: '0'
+              description: |
+                EN: Whether volume {#VOLUMENAME} is a thin volume, from the QTS-MIB volume table (1.3.6.1.4.1.55062.1.10.9.1, column 7, volumeThin): 1 = thin, 0 = not thin (thick or static; static volumes not verified). A thin volume takes space from the storage pool only when data is written, so watch the pool free space, not only the volume free space.
+                PL: Czy wolumen {#VOLUMENAME} jest wolumenem uproszczonym (thin), z tabeli wolumenów QTS-MIB (1.3.6.1.4.1.55062.1.10.9.1, kolumna 7, volumeThin): 1 = uproszczony, 0 = nie (pełny lub statyczny; wolumenów statycznych nie sprawdzono). Wolumen uproszczony zajmuje miejsce w puli dopiero przy zapisie danych, więc pilnuj wolnego miejsca w puli, nie tylko w wolumenie.
+              valuemap:
+                name: 'QNAP Volume Thin'
+              preprocessing:
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 24h
+              tags:
+                - tag: component
+                  value: storage
+                - tag: scope
+                  value: inventory
             - uuid: fead9978133e407bafc8dbd628af0d4d
               name: '{{#VOLUMENAME}.regsub("^[[]Volume (.+), (Pool [0-9]+)[]]$", "\1 (\2)")}: Time until full'
               type: CALCULATED
@@ -3432,6 +3736,12 @@ zabbix_export:
         - macro: '{$QNAP.NFS.CONTROL}'
           value: '1'
           description: 'EN: Alert when the NFS service (TCP port 2049) is down: 1 = yes, 0 = no. Set 0 on the host if NFS is not used. PL: Alarm, gdy usługa NFS (port TCP 2049) nie działa: 1 = tak, 0 = nie. Ustaw 0 na hoście, jeśli NFS nie jest używany.'
+        - macro: '{$QNAP.UPS.CONTROL}'
+          value: '1'
+          description: 'EN: Alert when the NAS does not detect its UPS: 1 = yes, 0 = no. Set 0 on the host if the NAS has no UPS. PL: Alarm, gdy NAS nie wykrywa swojego UPS-a: 1 = tak, 0 = nie. Ustaw 0 na hoście, jeśli NAS nie ma UPS-a.'
+        - macro: '{$QNAP.UPS.LOAD.MAX}'
+          value: '80'
+          description: 'EN: UPS load (%) that must be exceeded for 15 minutes to raise a warning; a high load shortens the runtime on battery. PL: Obciążenie UPS-a (%), które musi być przekroczone przez 15 minut, żeby pojawiło się ostrzeżenie; wysokie obciążenie skraca czas pracy na baterii.'
         - macro: '{$QNAP.WEB.PORT}'
           value: '8080'
           description: 'EN: TCP port of the QTS web interface, used by the service check.  PL: Port TCP interfejsu WWW QTS, używany przez test usługi.'
@@ -5475,6 +5785,13 @@ zabbix_export:
               newvalue: Inactive
             - value: '13'
               newvalue: Unmounting
+        - uuid: 186c7b10c54f48b9960119886a100626
+          name: 'QNAP Service Enabled'
+          mappings:
+            - value: '0'
+              newvalue: 'No'
+            - value: '1'
+              newvalue: 'Yes'
         - uuid: 90919dfe236546259c0e9074ad4248fa
           name: 'QNAP SMART Numeric'
           mappings:
@@ -5491,6 +5808,20 @@ zabbix_export:
           mappings:
             - value: '-1'
               newvalue: 'Not decreasing'
+        - uuid: d078de4d45694cc79344d1f095466c38
+          name: 'QNAP UPS Connection'
+          mappings:
+            - value: '1'
+              newvalue: Connected
+            - value: '-1'
+              newvalue: 'Not detected'
+        - uuid: 048bc5d835a24d29bb8973bf83644b2c
+          name: 'QNAP Volume Thin'
+          mappings:
+            - value: '0'
+              newvalue: 'No (thick or static)'
+            - value: '1'
+              newvalue: 'Yes (thin)'
         - uuid: 2f22ad81686042adb591093e7243d66e
           name: 'Service State'
           mappings:
@@ -5515,3 +5846,36 @@ zabbix_export:
               newvalue: NotPresent
             - value: '7'
               newvalue: LowerLayerDown
+  triggers:
+    - uuid: 9d13dfccfe574f6f9fd9b3d58a37756e
+      expression: 'max(/QNAP QTS by SNMP/net.tcp.service[tcp,,2049],3m)=0 and last(/QNAP QTS by SNMP/qnap.nfs.enabled)=1 and {$QNAP.NFS.CONTROL}=1'
+      name: 'NFS service is down on {HOST.NAME}'
+      opdata: 'Current state: {ITEM.VALUE}'
+      priority: HIGH
+      description: |
+        EN: The NFS file sharing service has not responded on TCP port 2049 for the last 3 minutes while QTS reports NFS v2/v3 as enabled; backups and clients using NFS (e.g. Proxmox) fail. Possible causes: the service hangs, a firewall blocks port 2049, or the NAS is overloaded. Check in QTS: Control Panel - Network & File Services - Win/Mac/NFS/WebDAV - NFS Service. On a NAS where NFS v2/v3 is disabled the trigger stays silent by itself; {$QNAP.NFS.CONTROL} = 0 on the host turns it off completely.
+        PL: Usługa udostępniania plików NFS nie odpowiada na porcie TCP 2049 przez ostatnie 3 minuty, choć QTS podaje, że NFS v2/v3 jest włączony; kopie i klienci korzystający z NFS (np. Proxmox) nie działają. Możliwe przyczyny: usługa się zawiesiła, firewall blokuje port 2049 albo NAS jest przeciążony. Sprawdź w QTS: Panel sterowania - Usługi sieciowe i plików - Win/Mac/NFS/WebDAV - Usługa NFS. Na NAS-ie z wyłączonym NFS v2/v3 trigger milczy sam; {$QNAP.NFS.CONTROL} = 0 na hoście wyłącza go całkowicie.
+      dependencies:
+        - name: 'Host is unavailable on {HOST.NAME}'
+          expression: 'max(/QNAP QTS by SNMP/icmpping,3m)=0'
+      tags:
+        - tag: component
+          value: application
+        - tag: scope
+          value: availability
+    - uuid: a563c1e4899c43ad8c711c26ae964249
+      expression: 'last(/QNAP QTS by SNMP/qnap.ups.battery.charge)<last(/QNAP QTS by SNMP/qnap.ups.battery.warn) and last(/QNAP QTS by SNMP/qnap.ups.connected)=1 and {$QNAP.UPS.CONTROL}=1'
+      name: 'UPS battery charge is below the warning level on {HOST.NAME}'
+      opdata: 'Charge: {ITEM.LASTVALUE1}, warning level: {ITEM.LASTVALUE2}'
+      priority: HIGH
+      description: |
+        EN: The UPS battery charge is below the warning level set in the UPS. The NAS is probably running on battery after a power failure and QTS may soon shut it down. Check the power supply and the UPS. Behaviour on battery has not been verified yet.
+        PL: Naładowanie baterii UPS-a spadło poniżej progu ostrzeżenia ustawionego w UPS-ie. NAS najpewniej pracuje na baterii po zaniku zasilania i QTS może go wkrótce wyłączyć. Sprawdź zasilanie i UPS. Zachowanie przy pracy na baterii nie zostało jeszcze sprawdzone.
+      dependencies:
+        - name: 'UPS is not detected on {HOST.NAME}'
+          expression: 'last(/QNAP QTS by SNMP/qnap.ups.connected)=-1 and {$QNAP.UPS.CONTROL}=1'
+      tags:
+        - tag: component
+          value: power
+        - tag: scope
+          value: capacity

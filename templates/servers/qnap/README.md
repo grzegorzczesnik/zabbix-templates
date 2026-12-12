@@ -2,11 +2,21 @@
 
 An optimized, native SNMP template for QNAP NAS devices running QTS (tested on TVS-473e and TS-251 with QTS 5.2; QuTS hero not tested). Until version 4.5.0 it was named *SNMP QNAP TVS-473e*. Designed for production environments: SNMP polling of system health, storage and network, SNMP traps for QTS events, advanced JavaScript preprocessing, context macros and dependency trees to prevent alert fatigue.
 
-**Template version:** 5.0.0 (Release)  
+**Template version:** 5.1.0 (Release)  
 **Requires:** Zabbix 8.0+  
 **Author:** Grzegorz Cześnik (grzegorz@net59.pl)
 
 ---
+
+## ✅ What's New in Version 5.1.0 (vs 5.0.0)
+
+Nothing from 5.0.0 is removed and no item key or tag changes; import over 5.0.0 adds elements and changes the expression of *NFS service is down*. SNMP readings checked on TVS-473e and TS-251 (QTS 5.2) on 2026-12-12.
+* **Thin volumes:** item prototype *{volume}: Thin volume* in *Logical Volume Discovery* (QTS-MIB volume table, column 7 `volumeThin`, every hour): *Yes (thin)* / *No (thick or static)*. A thin volume takes space from the pool only when data is written, so the pool free space matters, not only the volume free space. Checked 2026-12-12: the 17 thick volumes of TVS-473e return 0, the 2 thin volumes of TS-251 return 1 – the same as QTS *Storage & Snapshots* shows.
+* **UPS detection:** items *UPS: Connection* (QTS-MIB `upsStatus`: 1 = Connected, -1 = Not detected) and *UPS: Status* (`sysUPSStatus`, text `ok` / `unknown`), every 2 minutes; trigger *UPS is not detected* (Average), switched off per host with `{$QNAP.UPS.CONTROL}` = 0. QTS logs connecting and disconnecting the UPS as *Information* events, which are not sent as traps, so polling is the only source. Checked 2026-12-12 on TVS-473e (APC Back-UPS XS 1400U on USB): USB cable unplugged 14:52:48 → `unknown` / `-1`; plugged in 14:53:36 → `ok` / `1`.
+* **UPS data:** *UPS: Model*, *Manufacturer*, *Serial number*, *Manufacture date* and *Battery type* (every hour), *UPS: Load* and *UPS: Battery charge* (%, every 2 minutes), *UPS: Battery charge warning level* (%, the level set in the UPS); triggers *UPS battery charge is below the warning level* (High) and *High UPS load (>{$QNAP.UPS.LOAD.MAX}% for 15m)* (Warning, default 80 %). These OIDs (QTS-MIB `13.2`–`13.9`) are not shown by `snmpwalk`, but answer a direct GET, which Zabbix uses for SNMP items. Checked 2026-12-12 on both NAS with an APC Back-UPS XS 1400U and XS 700U. Errors and empty values are discarded in preprocessing.
+* **NFS trigger follows QTS:** item *Service status: NFS v2/v3 enabled in QTS* (`nfsV2V3IsEnabled`, every hour); *NFS service is down* fires only when QTS reports NFS v2/v3 as enabled, so a NAS without NFS needs no macro. Checked 2026-12-12: TVS-473e `1` (NFS used), TS-251 `0` (NFS not used).
+* **Template description** ends with the project page link.
+* **Checked and left out (2026-12-12):** `sysPowerStatus` (always 0; a failure cannot be tested on a NAS with one power supply), the SSD cache flag of volumes and SSD cache statistics (cache not used on either NAS; a USB volume returned `-1`, not in the MIB), NFS v4, SSH, Telnet and FTP flags (QTS 5.2 does not return them).
 
 ## ✅ What's New in Version 5.0.0 (vs 4.5.0)
 
@@ -107,6 +117,14 @@ Versions 3.1.0–3.4.0 were internal work versions and were not published; 4.0.0
 Full list: [CHANGELOG.md](CHANGELOG.md).
 
 ---
+
+## ⬆️ Upgrade notes (5.0.0 → 5.1.0)
+
+* **Import over 5.0.0** with *Create new* and *Update existing*; nothing is removed, history is kept.
+* **NAS without a UPS:** *UPS is not detected* (Average) appears about 2 minutes after the import. Set `{$QNAP.UPS.CONTROL}` = `0` on that host. The UPS data items then stay without values.
+* **`{$QNAP.NFS.CONTROL}` = 0 set on a host for 5.0.0** can stay. If NFS v2/v3 is disabled in QTS on that NAS, the macro is no longer needed.
+* **NAS that serves NFS v4 only:** *NFS service is down* does not fire there (see *Known issues*).
+* ***Thin volume*** items appear at the next run of *Logical Volume Discovery* (up to 1 hour).
 
 ## ⬆️ Upgrade notes (4.5.0 → 5.0.0)
 
@@ -263,7 +281,9 @@ Volume, pool and interface macros support context, so you can set thresholds for
 | `{$QNAP.APP.NAME.NOT_MATCHES}` | `CHANGE_IF_NEEDED` | Regular expression: QTS applications to skip by name, e.g. `^(ClamAV\|MalwareRemover)$`. |
 | `{$QNAP.DRIVE.ENC.EXCLUDE}` | `^33$` | Regular expression of QNAP enclosure IDs skipped by *Physical Drive Discovery* (33 = USB on QTS 5.2). |
 | `{$QNAP.DRIVE.ENC.USB}` | `^33$` | Regular expression of QNAP enclosure IDs treated as USB by *USB Drive Hardware Discovery* (33 = USB on QTS 5.2). |
-| `{$QNAP.NFS.CONTROL}` | `1` | Alert when the NFS service (TCP port 2049) is down: 1 = yes, 0 = no. Set 0 on hosts without NFS. |
+| `{$QNAP.NFS.CONTROL}` | `1` | Alert when the NFS service (TCP port 2049) is down while QTS reports NFS v2/v3 as enabled: 1 = yes, 0 = no. Since 5.1.0 a NAS with NFS v2/v3 disabled needs no change. |
+| `{$QNAP.UPS.CONTROL}` | `1` | Alert when the NAS does not detect its UPS: 1 = yes, 0 = no. Set 0 on hosts without a UPS. |
+| `{$QNAP.UPS.LOAD.MAX}` | `80` | UPS load (%) that must be exceeded for 15 minutes to raise *High UPS load*; a high load shortens the runtime on battery. |
 | `{$QNAP.WEB.PORT}` | `8080` | TCP port of the QTS web interface, used by the service check and the *Open QTS* link. |
 | `{$QNAP.WEB.SCHEME}` | `http` | Scheme of the QTS web interface (`http` or `https`), used by the *Open QTS* link. |
 | `{$SMART.NVME.SPARE.WARN}` | `50` | NVMe available spare (%) below which *NVMe available spare is low* (Warning) is raised. |
@@ -298,7 +318,7 @@ Volume, pool and interface macros support context, so you can set thresholds for
 * **Fan Discovery** (dependent on *Fans: Raw data*): RPM and fan controller status of the NAS, QM2 cards and expansion units, named by enclosure model, e.g. `Fan 2 (QM2-2P-244A): Speed`.
 * **Storage Pool Discovery**: Total capacity, free space, utilization and status (*Ready*, *Warning*, *Not ready*, *Error*) per storage pool (QTS-MIB), status and low free space triggers, fill-up forecast and *Time until full*.
 * **RAID Group Discovery**: Array status (QTS states mapped to numeric codes), capacity and rebuild progress. *Free space* is disabled by default (QTS reports 0).
-* **Logical Volume Discovery**: Free space, total size (exact bytes from the QTS-MIB volume table `1.3.6.1.4.1.55062.1.10.9.1`; names from the legacy table, same index – verified 2026-11-25 on 17 volumes) and utilization, volume status (*Status is not Ready*), low free space triggers and fill-up forecast.
+* **Logical Volume Discovery**: Free space, total size (exact bytes from the QTS-MIB volume table `1.3.6.1.4.1.55062.1.10.9.1`; names from the legacy table, same index – verified 2026-11-25 on 17 volumes) and utilization, volume status (*Status is not Ready*), low free space triggers and fill-up forecast; *Thin volume* (QTS-MIB column 7: *Yes (thin)* / *No (thick or static)*, since 5.1.0).
 * **QTS Application Discovery** (dependent on *QTS applications: Raw data*, every hour): installed version per QTS application, e.g. `App QVPN: Version`, and *Version changed* (Information, manual close). Filter by name with `{$QNAP.APP.NAME.MATCHES}` / `{$QNAP.APP.NAME.NOT_MATCHES}`. Items of an uninstalled application are disabled at once and deleted after 30 days.
 
 ---
@@ -313,7 +333,10 @@ All trigger names end with `on {HOST.NAME}` (omitted below). `{volume}` stands f
 | Template | `High ICMP ping loss` | Warning | performance |  |  |
 | Template | `High ICMP ping response time` | Warning | performance |  |  |
 | Template | `SMB service is down` | High | availability |  |  |
-| Template | `NFS service is down` | High | availability |  | off with `{$QNAP.NFS.CONTROL}` = 0 |
+| Template | `NFS service is down` | High | availability |  | only when QTS reports NFS v2/v3 enabled; off with `{$QNAP.NFS.CONTROL}` = 0 |
+| Template | `UPS is not detected` | Average | availability |  | off with `{$QNAP.UPS.CONTROL}` = 0; depends on *No SNMP data collection* |
+| Template | `UPS battery charge is below the warning level` | High | capacity |  | depends on *UPS is not detected*; not tested on battery |
+| Template | `High UPS load (>{$QNAP.UPS.LOAD.MAX}% for 15m)` | Warning | performance |  | depends on *UPS is not detected* |
 | Template | `QTS web interface is down` | Average | availability |  |  |
 | Template | `CPU usage data is not responding (No data)` | Average | availability |  |  |
 | Template | `High CPU utilization for 10 minutes` | Warning | performance |  |  |
@@ -463,6 +486,12 @@ Built-in multi-page dashboard (slideshow can be started manually):
 | *NFS service is down* shows the port only | `net.tcp.service` checks that TCP port 2049 answers, not the exports or permissions | Expected |
 | *Swap: Total* / *Swap: Used* wrong or *Not supported* on another model | Fixed `hrStorage` index 10, checked on TVS-473e and TS-251 (QTS 5.2, 2026-12-07) | Check `snmpwalk … 1.3.6.1.2.1.25.2.3.1.3` on that NAS |
 | *QTS applications* widget rows are not in alphabetical order | *Top items* orders rows by its own setting; no ordering by item name was found (2026-12-11) | Cosmetic |
+| UPS values when the NAS runs on battery are not known | Not tested: the status text of *UPS: Status*, the course of *UPS: Battery charge* and whether *UPS: Connection* stays 1 | *UPS battery charge is below the warning level* is untested; report the values after a power failure |
+| UPS data items have no new values on a NAS without a UPS or with the UPS unplugged | Not tested what QTS-MIB `13.2`–`13.9` return then; preprocessing discards errors and empty values, so the items stay supported without new data | Expected; set `{$QNAP.UPS.CONTROL}` = 0 on a NAS without a UPS |
+| UPS connected over the network (*Network UPS slave*) not tested | Only UPS units on USB were checked (2026-12-12) | Report the values of `13.1` and `12.20` |
+| `snmpwalk` shows no UPS model, load or battery | QTS-MIB `13.2`–`13.9` answer only a direct GET (checked 2026-12-12 on both NAS) | Use `snmpget … 1.3.6.1.4.1.55062.1.13.2.0`; Zabbix items use GET |
+| *NFS service is down* does not fire on a NAS that serves NFS v4 only | The flag `nfsV2V3IsEnabled` covers NFS v2/v3; QTS 5.2 does not return the NFS v4 flag (`14.2`) | Limitation; keep NFS v2/v3 enabled or watch *Service status: NFS (file sharing)* |
+| *Thin volume* of a static volume not verified | No static volume on the test NAS; by the MIB (`volumeThin`: no/yes) a static volume is 0 | Report if a static volume shows *Yes (thin)* |
 | *System Component Discovery* items may swap enclosures after an expansion unit is connected | Item keys use the index of the enclosure table (`{#SNMPINDEX}`); not tested – no expansion unit available | After connecting one, compare the enclosure *Serial number* with QTS |
 
 ---
@@ -482,11 +511,21 @@ See [CHANGELOG.md](CHANGELOG.md).
 
 Zoptymalizowany, natywny szablon SNMP dla serwerów NAS firmy QNAP (testowany na modelach TVS-473e oraz TS-251). Zaprojektowany dla środowisk produkcyjnych: odpytywanie SNMP stanu systemu, pamięci masowej i sieci, pułapki SNMP ze zdarzeniami QTS, preprocessing JavaScript, makra z kontekstem oraz drzewa zależności, aby zapobiegać fałszywym alarmom.
 
-**Wersja szablonu:** 5.0.0 (Release)  
+**Wersja szablonu:** 5.1.0 (Release)  
 **Wymagania:** Zabbix 8.0+  
 **Autor:** Grzegorz Cześnik (grzegorz@net59.pl)
 
 ---
+
+## ✅ Co nowego w wersji 5.1.0 (względem 5.0.0)
+
+Nic z 5.0.0 nie jest usuwane, żaden klucz itemu ani tag się nie zmienia; import na 5.0.0 dodaje elementy i zmienia wyrażenie triggera *NFS service is down*. Odczyty SNMP sprawdzone na TVS-473e i TS-251 (QTS 5.2) 12.12.2026.
+* **Wolumeny uproszczone (thin):** prototyp itemu *{volume}: Thin volume* w *Logical Volume Discovery* (tabela wolumenów QTS-MIB, kolumna 7 `volumeThin`, co godzinę): *Yes (thin)* / *No (thick or static)*. Wolumen uproszczony zajmuje miejsce w puli dopiero przy zapisie danych, więc liczy się wolne miejsce w puli, nie tylko w wolumenie. Sprawdzone 12.12.2026: 17 pełnych wolumenów TVS-473e zwraca 0, 2 uproszczone wolumeny TS-251 zwracają 1 – tak samo jak w QTS *Pamięć masowa i migawki*.
+* **Wykrywanie UPS-a:** itemy *UPS: Connection* (QTS-MIB `upsStatus`: 1 = Connected, -1 = Not detected) i *UPS: Status* (`sysUPSStatus`, tekst `ok` / `unknown`), co 2 minuty; trigger *UPS is not detected* (Average), wyłączany na hoście makrem `{$QNAP.UPS.CONTROL}` = 0. QTS zapisuje podłączenie i odłączenie UPS-a jako zdarzenia *Informacje*, które nie są wysyłane jako pułapki, więc jedynym źródłem jest odpytywanie. Sprawdzone 12.12.2026 na TVS-473e (APC Back-UPS XS 1400U na USB): odłączenie kabla USB 14:52:48 → `unknown` / `-1`; podłączenie 14:53:36 → `ok` / `1`.
+* **Dane UPS-a:** *UPS: Model*, *Manufacturer*, *Serial number*, *Manufacture date* i *Battery type* (co godzinę), *UPS: Load* i *UPS: Battery charge* (%, co 2 minuty), *UPS: Battery charge warning level* (%, próg ustawiony w UPS-ie); triggery *UPS battery charge is below the warning level* (High) i *High UPS load (>{$QNAP.UPS.LOAD.MAX}% for 15m)* (Warning, domyślnie 80 %). Tych OID-ów (QTS-MIB `13.2`–`13.9`) nie pokazuje `snmpwalk`, ale odpowiadają na bezpośredni GET, którego Zabbix używa dla itemów SNMP. Sprawdzone 12.12.2026 na obu NAS-ach z APC Back-UPS XS 1400U i XS 700U. Błędy i puste wartości są odrzucane w preprocessingu.
+* **Trigger NFS idzie za QTS:** item *Service status: NFS v2/v3 enabled in QTS* (`nfsV2V3IsEnabled`, co godzinę); *NFS service is down* odpala się tylko wtedy, gdy QTS podaje, że NFS v2/v3 jest włączony, więc NAS bez NFS nie potrzebuje makra. Sprawdzone 12.12.2026: TVS-473e `1` (NFS używany), TS-251 `0` (NFS nieużywany).
+* **Opis szablonu** kończy się linkiem do strony projektu.
+* **Sprawdzone i pominięte (12.12.2026):** `sysPowerStatus` (zawsze 0; awarii nie da się sprawdzić na NAS-ie z jednym zasilaczem), flaga SSD cache wolumenów i statystyki cache SSD (cache nieużywany na obu NAS-ach; wolumen USB zwrócił `-1`, czego nie ma w MIB), flagi NFS v4, SSH, Telnet i FTP (QTS 5.2 ich nie zwraca).
 
 ## ✅ Co nowego w wersji 5.0.0 (względem 4.5.0)
 
@@ -587,6 +626,14 @@ Wersje 3.1.0–3.4.0 były wewnętrznymi wersjami roboczymi i nie zostały opubl
 Pełna lista: [CHANGELOG.md](CHANGELOG.md).
 
 ---
+
+## ⬆️ Uwagi do aktualizacji (5.0.0 → 5.1.0)
+
+* **Import na 5.0.0** z *Create new* i *Update existing*; nic nie znika, historia zostaje.
+* **NAS bez UPS-a:** około 2 minut po imporcie pojawi się *UPS is not detected* (Average). Ustaw na tym hoście `{$QNAP.UPS.CONTROL}` = `0`. Itemy danych UPS-a zostaną wtedy bez wartości.
+* **`{$QNAP.NFS.CONTROL}` = 0 ustawione na hoście przy 5.0.0** może zostać. Jeśli na tym NAS-ie NFS v2/v3 jest w QTS wyłączony, makro nie jest już potrzebne.
+* **NAS udostępniający tylko NFS v4:** *NFS service is down* się tam nie zgłosi (patrz *Znane problemy*).
+* **Itemy *Thin volume*** pojawią się przy najbliższym przebiegu *Logical Volume Discovery* (do godziny).
 
 ## ⬆️ Uwagi do aktualizacji (4.5.0 → 5.0.0)
 
@@ -743,7 +790,9 @@ Makra dla wolumenów, pul i interfejsów obsługują kontekst, więc próg dla p
 | `{$QNAP.APP.NAME.NOT_MATCHES}` | `CHANGE_IF_NEEDED` | Wyrażenie regularne: aplikacje QTS pomijane po nazwie, np. `^(ClamAV\|MalwareRemover)$`. |
 | `{$QNAP.DRIVE.ENC.EXCLUDE}` | `^33$` | Wyrażenie regularne ID jednostek QNAP pomijanych przez *Physical Drive Discovery* (33 = USB w QTS 5.2). |
 | `{$QNAP.DRIVE.ENC.USB}` | `^33$` | Wyrażenie regularne ID jednostek QNAP traktowanych jako USB przez *USB Drive Hardware Discovery* (33 = USB w QTS 5.2). |
-| `{$QNAP.NFS.CONTROL}` | `1` | Alarm, gdy usługa NFS (port TCP 2049) nie działa: 1 = tak, 0 = nie. Ustaw 0 na hostach bez NFS. |
+| `{$QNAP.NFS.CONTROL}` | `1` | Alarm, gdy usługa NFS (port TCP 2049) nie działa, a QTS podaje, że NFS v2/v3 jest włączony: 1 = tak, 0 = nie. Od 5.1.0 NAS z wyłączonym NFS v2/v3 nie wymaga zmiany. |
+| `{$QNAP.UPS.CONTROL}` | `1` | Alarm, gdy NAS nie wykrywa swojego UPS-a: 1 = tak, 0 = nie. Ustaw 0 na hostach bez UPS-a. |
+| `{$QNAP.UPS.LOAD.MAX}` | `80` | Obciążenie UPS-a (%), które musi być przekroczone przez 15 minut, żeby pojawił się *High UPS load*; wysokie obciążenie skraca czas pracy na baterii. |
 | `{$QNAP.WEB.PORT}` | `8080` | Port TCP interfejsu WWW QTS, używany do sprawdzenia usługi i w linku *Open QTS*. |
 | `{$QNAP.WEB.SCHEME}` | `http` | Protokół interfejsu WWW QTS (`http` albo `https`), używany w linku *Open QTS*. |
 | `{$SMART.NVME.SPARE.WARN}` | `50` | Zapas komórek NVMe (%), poniżej którego powstaje *NVMe available spare is low* (Warning). |
@@ -778,7 +827,7 @@ Makra dla wolumenów, pul i interfejsów obsługują kontekst, więc próg dla p
 * **Fan Discovery** (zależna od *Fans: Raw data*): prędkość (RPM) i status kontrolera wentylatorów NAS-a, kart QM2 i jednostek rozszerzających, nazwane modelem obudowy, np. `Fan 2 (QM2-2P-244A): Speed`.
 * **Storage Pool Discovery**: pojemność, wolne miejsce, zajętość i status (*Ready*, *Warning*, *Not ready*, *Error*) każdej puli pamięci (QTS-MIB), triggery statusu i małej ilości wolnego miejsca, prognoza zapełnienia i *Time until full*.
 * **RAID Group Discovery**: status macierzy (stany QTS zamienione na kody liczbowe), pojemność i postęp odbudowy. *Free space* domyślnie wyłączony (QTS raportuje 0).
-* **Logical Volume Discovery**: wolne miejsce, rozmiar całkowity (dokładne bajty z tabeli wolumenów QTS-MIB `1.3.6.1.4.1.55062.1.10.9.1`; nazwy ze starszej tabeli, ten sam indeks – sprawdzone 25.11.2026 na 17 wolumenach) i zajętość, status wolumenu (*Status is not Ready*), triggery małej ilości wolnego miejsca i prognoza zapełnienia.
+* **Logical Volume Discovery**: wolne miejsce, rozmiar całkowity (dokładne bajty z tabeli wolumenów QTS-MIB `1.3.6.1.4.1.55062.1.10.9.1`; nazwy ze starszej tabeli, ten sam indeks – sprawdzone 25.11.2026 na 17 wolumenach) i zajętość, status wolumenu (*Status is not Ready*), triggery małej ilości wolnego miejsca i prognoza zapełnienia; *Thin volume* (QTS-MIB kolumna 7: *Yes (thin)* / *No (thick or static)*, od 5.1.0).
 * **QTS Application Discovery** (zależna od *QTS applications: Raw data*, co godzinę): zainstalowana wersja każdej aplikacji QTS, np. `App QVPN: Version`, i *Version changed* (Information, zamykany ręcznie). Filtr po nazwie: `{$QNAP.APP.NAME.MATCHES}` / `{$QNAP.APP.NAME.NOT_MATCHES}`. Itemy odinstalowanej aplikacji są od razu wyłączane i usuwane po 30 dniach.
 
 ---
@@ -793,7 +842,10 @@ Wszystkie nazwy triggerów kończą się na `on {HOST.NAME}` (pominięte poniże
 | Template | `High ICMP ping loss` | Warning | performance |  |  |
 | Template | `High ICMP ping response time` | Warning | performance |  |  |
 | Template | `SMB service is down` | High | availability |  |  |
-| Template | `NFS service is down` | High | availability |  | wyłączany `{$QNAP.NFS.CONTROL}` = 0 |
+| Template | `NFS service is down` | High | availability |  | tylko gdy QTS podaje włączony NFS v2/v3; wyłączany `{$QNAP.NFS.CONTROL}` = 0 |
+| Template | `UPS is not detected` | Average | availability |  | wyłączany `{$QNAP.UPS.CONTROL}` = 0; zależy od *No SNMP data collection* |
+| Template | `UPS battery charge is below the warning level` | High | capacity |  | zależy od *UPS is not detected*; niesprawdzony przy pracy na baterii |
+| Template | `High UPS load (>{$QNAP.UPS.LOAD.MAX}% for 15m)` | Warning | performance |  | zależy od *UPS is not detected* |
 | Template | `QTS web interface is down` | Average | availability |  |  |
 | Template | `CPU usage data is not responding (No data)` | Average | availability |  |  |
 | Template | `High CPU utilization for 10 minutes` | Warning | performance |  |  |
@@ -943,6 +995,12 @@ Wbudowany, wielostronicowy dashboard (pokaz slajdów można włączyć ręcznie)
 | *NFS service is down* sprawdza tylko port | `net.tcp.service` sprawdza, czy port TCP 2049 odpowiada, a nie eksporty ani uprawnienia | Oczekiwane |
 | *Swap: Total* / *Swap: Used* złe albo *Not supported* na innym modelu | Stały indeks `hrStorage` 10, sprawdzony na TVS-473e i TS-251 (QTS 5.2, 07.12.2026) | Sprawdź `snmpwalk … 1.3.6.1.2.1.25.2.3.1.3` na tym NAS-ie |
 | Wiersze widgetu *QTS applications* nie są alfabetycznie | *Top items* sortuje wiersze według własnego ustawienia; sortowania po nazwie itemu nie znaleziono (11.12.2026) | Kosmetyka |
+| Wartości UPS-a przy pracy NAS-a na baterii nie są znane | Niesprawdzone: tekst *UPS: Status*, przebieg *UPS: Battery charge* i to, czy *UPS: Connection* zostaje 1 | *UPS battery charge is below the warning level* jest niesprawdzony; zgłoś wartości po zaniku zasilania |
+| Itemy danych UPS-a nie mają nowych wartości na NAS-ie bez UPS-a albo przy odłączonym UPS-ie | Nie sprawdzono, co zwracają wtedy QTS-MIB `13.2`–`13.9`; preprocessing odrzuca błędy i puste wartości, więc itemy zostają wspierane, bez nowych danych | Oczekiwane; na NAS-ie bez UPS-a ustaw `{$QNAP.UPS.CONTROL}` = 0 |
+| UPS podłączony przez sieć (*Network UPS slave*) niesprawdzony | Sprawdzono tylko UPS-y na USB (12.12.2026) | Zgłoś wartości `13.1` i `12.20` |
+| `snmpwalk` nie pokazuje modelu, obciążenia ani baterii UPS-a | QTS-MIB `13.2`–`13.9` odpowiadają tylko na bezpośredni GET (sprawdzone 12.12.2026 na obu NAS-ach) | Użyj `snmpget … 1.3.6.1.4.1.55062.1.13.2.0`; itemy Zabbix używają GET |
+| *NFS service is down* nie zgłasza się na NAS-ie udostępniającym tylko NFS v4 | Flaga `nfsV2V3IsEnabled` dotyczy NFS v2/v3; QTS 5.2 nie zwraca flagi NFS v4 (`14.2`) | Ograniczenie; zostaw włączony NFS v2/v3 albo obserwuj *Service status: NFS (file sharing)* |
+| *Thin volume* dla wolumenu statycznego niesprawdzony | Na testowych NAS-ach nie ma wolumenu statycznego; według MIB (`volumeThin`: no/yes) wolumen statyczny ma 0 | Zgłoś, jeśli wolumen statyczny pokaże *Yes (thin)* |
 | Itemy *System Component Discovery* mogą zamienić się obudowami po podłączeniu jednostki rozszerzającej | Klucze itemów używają indeksu tabeli obudów (`{#SNMPINDEX}`); nie sprawdzone – brak jednostki rozszerzającej | Po podłączeniu porównaj *Serial number* obudów z QTS |
 
 ---

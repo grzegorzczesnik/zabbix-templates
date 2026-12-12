@@ -4,6 +4,38 @@
 
 ## 🇬🇧 English Version
 
+### v5.1.0 – 2026-12-12
+
+**Zabbix Version:** 8.0
+
+Nothing from 5.0.0 is removed and no item key or tag changes; UUIDs of existing elements are unchanged; import over 5.0.0 keeps history.
+
+#### ✨ Added
+
+- Item prototype **{volume}: Thin volume** in *Logical Volume Discovery* (`1.3.6.1.4.1.55062.1.10.9.1.7.{#SNMPINDEX}`, every hour, *Discard unchanged with heartbeat* 24h, value map **QNAP Volume Thin**: 0 = No (thick or static), 1 = Yes (thin)).
+- Items **UPS: Connection** (`1.3.6.1.4.1.55062.1.13.1.0`, float, every 2 minutes, value map **QNAP UPS Connection**: 1 = Connected, -1 = Not detected) and **UPS: Status** (`…1.12.20.0`, text, every 2 minutes, *Discard unchanged with heartbeat* 1h); trigger **UPS is not detected** (Average, `last(…)=-1 and {$QNAP.UPS.CONTROL}=1`, depends on *No SNMP data collection*); macro **{$QNAP.UPS.CONTROL}** = 1.
+- Items **UPS: Model**, **UPS: Manufacturer**, **UPS: Serial number**, **UPS: Manufacture date**, **UPS: Battery type** (`…1.13.2.0`, `13.3.0`, `13.4.0`, `13.5.0`, `13.9.0`, text, every hour; preprocessing: *Check for not supported value* → discard, *Trim*, *Discard unchanged with heartbeat* 1d) and **UPS: Load**, **UPS: Battery charge** (`13.6.0`, `13.7.0`, %, every 2 minutes), **UPS: Battery charge warning level** (`13.8.0`, %, every hour) (preprocessing: *Check for not supported value* → discard, regular expression `^\s*([0-9]+)\s*$` → discard on fail).
+- Triggers **UPS battery charge is below the warning level** (High, charge < warning level while the UPS is detected) and **High UPS load (>{$QNAP.UPS.LOAD.MAX}% for 15m)** (Warning), both depending on *UPS is not detected*; macro **{$QNAP.UPS.LOAD.MAX}** = 80.
+- Item **Service status: NFS v2/v3 enabled in QTS** (`…1.14.1.0`, every hour, *Discard unchanged with heartbeat* 1d, value map **QNAP Service Enabled**: 0 = No, 1 = Yes).
+
+#### 🔧 Changed
+
+- Trigger **NFS service is down**: expression `max(…net.tcp.service[tcp,,2049],3m)=0 and last(…qnap.nfs.enabled)=1 and {$QNAP.NFS.CONTROL}=1`, new description.
+- Template description ends with the project page link.
+
+#### 🧪 Tests (TVS-473e and TS-251, QTS 5.2)
+
+- 2026-12-12 14:23 / 14:29: QTS-MIB volume table column 7 – TVS-473e 17 × `0`, TS-251 2 × `1`; QTS GUI 14:26 / 14:33: TVS-473e *Thick*, TS-251 *Thin*. QTS MIB file (14:41): `volumeThin` = no(0) / yes(1).
+- 2026-12-12 14:49–14:54 on TVS-473e (APC Back-UPS XS 1400U, USB): connected `"ok"` / `1`; USB unplugged (QTS log 14:52:48) `"unknown"` / `-1`; plugged in (14:53:36) `"ok"` / `1`. QTS logs both as *Information* events.
+- 2026-12-12 14:49 / 14:57: `nfsV2V3IsEnabled` – TVS-473e `1` (NFS used), TS-251 `0` (NFS not used).
+- 2026-12-12 15:04: full `snmpwalk` of both NAS – `13.2`–`13.9` registered in snmpd but not returned by walk; NUT (`usbhid-ups -a qnapups`, `upsd`) runs on both.
+- 2026-12-12 15:05 / 15:06: GET `13.2`–`13.9` – TS-251 `Back-UPS XS 700U`, load `3`, charge `100`, warning level `50`, `PbAc`; TVS-473e `Back-UPS XS 1400U`, load `14`, charge `100`, warning level `50`, `PbAc`.
+
+#### ℹ️ Design notes
+
+- Not added: `sysPowerStatus` (always 0, failure cannot be tested with one power supply), SSD cache flag of volumes and SSD cache statistics `10.10`–`10.17` (cache not used; `-1` on a USB volume), NFS v4/SSH/Telnet/FTP flags `14.2`–`14.19` (not returned by QTS 5.2).
+- UPS on battery, UPS data with the UPS unplugged and *Network UPS slave* not tested; see *Known issues* in README.
+
 ### v5.0.0 – 2026-12-12
 
 **Zabbix Version:** 8.0
@@ -381,6 +413,38 @@ Version 2.0.0 is a major overhaul of the alerting logic and polling performance.
 ---
 
 ## 🇵🇱 Polska Wersja
+
+### v5.1.0 – 12.12.2026
+
+**Wersja Zabbix:** 8.0
+
+Nic z 5.0.0 nie jest usuwane, żaden klucz itemu ani tag się nie zmienia; UUID istniejących elementów bez zmian; import na 5.0.0 zachowuje historię.
+
+#### ✨ Dodane
+
+- Prototyp itemu **{volume}: Thin volume** w *Logical Volume Discovery* (`1.3.6.1.4.1.55062.1.10.9.1.7.{#SNMPINDEX}`, co godzinę, *Discard unchanged with heartbeat* 24h, mapa wartości **QNAP Volume Thin**: 0 = No (thick or static), 1 = Yes (thin)).
+- Itemy **UPS: Connection** (`1.3.6.1.4.1.55062.1.13.1.0`, float, co 2 minuty, mapa wartości **QNAP UPS Connection**: 1 = Connected, -1 = Not detected) i **UPS: Status** (`…1.12.20.0`, tekst, co 2 minuty, *Discard unchanged with heartbeat* 1h); trigger **UPS is not detected** (Average, `last(…)=-1 and {$QNAP.UPS.CONTROL}=1`, zależy od *No SNMP data collection*); makro **{$QNAP.UPS.CONTROL}** = 1.
+- Itemy **UPS: Model**, **UPS: Manufacturer**, **UPS: Serial number**, **UPS: Manufacture date**, **UPS: Battery type** (`…1.13.2.0`, `13.3.0`, `13.4.0`, `13.5.0`, `13.9.0`, tekst, co godzinę; preprocessing: *Check for not supported value* → odrzuć, *Trim*, *Discard unchanged with heartbeat* 1d) oraz **UPS: Load**, **UPS: Battery charge** (`13.6.0`, `13.7.0`, %, co 2 minuty), **UPS: Battery charge warning level** (`13.8.0`, %, co godzinę) (preprocessing: *Check for not supported value* → odrzuć, wyrażenie regularne `^\s*([0-9]+)\s*$` → odrzuć przy błędzie).
+- Triggery **UPS battery charge is below the warning level** (High, naładowanie < próg ostrzeżenia, gdy UPS jest wykryty) i **High UPS load (>{$QNAP.UPS.LOAD.MAX}% for 15m)** (Warning), oba zależne od *UPS is not detected*; makro **{$QNAP.UPS.LOAD.MAX}** = 80.
+- Item **Service status: NFS v2/v3 enabled in QTS** (`…1.14.1.0`, co godzinę, *Discard unchanged with heartbeat* 1d, mapa wartości **QNAP Service Enabled**: 0 = No, 1 = Yes).
+
+#### 🔧 Zmienione
+
+- Trigger **NFS service is down**: wyrażenie `max(…net.tcp.service[tcp,,2049],3m)=0 and last(…qnap.nfs.enabled)=1 and {$QNAP.NFS.CONTROL}=1`, nowy opis.
+- Opis szablonu kończy się linkiem do strony projektu.
+
+#### 🧪 Testy (TVS-473e i TS-251, QTS 5.2)
+
+- 12.12.2026 14:23 / 14:29: kolumna 7 tabeli wolumenów QTS-MIB – TVS-473e 17 × `0`, TS-251 2 × `1`; GUI QTS 14:26 / 14:33: TVS-473e *Wolumin pełny*, TS-251 *Wolumin uproszczony*. Plik MIB z QTS (14:41): `volumeThin` = no(0) / yes(1).
+- 12.12.2026 14:49–14:54 na TVS-473e (APC Back-UPS XS 1400U, USB): podłączony `"ok"` / `1`; odłączony kabel USB (log QTS 14:52:48) `"unknown"` / `-1`; podłączony (14:53:36) `"ok"` / `1`. QTS zapisuje oba zdarzenia na poziomie *Informacje*.
+- 12.12.2026 14:49 / 14:57: `nfsV2V3IsEnabled` – TVS-473e `1` (NFS używany), TS-251 `0` (NFS nieużywany).
+- 12.12.2026 15:04: pełny `snmpwalk` obu NAS-ów – `13.2`–`13.9` zarejestrowane w snmpd, ale walk ich nie zwraca; na obu działa NUT (`usbhid-ups -a qnapups`, `upsd`).
+- 12.12.2026 15:05 / 15:06: GET `13.2`–`13.9` – TS-251 `Back-UPS XS 700U`, obciążenie `3`, bateria `100`, próg `50`, `PbAc`; TVS-473e `Back-UPS XS 1400U`, obciążenie `14`, bateria `100`, próg `50`, `PbAc`.
+
+#### ℹ️ Uwagi projektowe
+
+- Pominięte: `sysPowerStatus` (zawsze 0, awarii nie da się sprawdzić przy jednym zasilaczu), flaga SSD cache wolumenów i statystyki cache SSD `10.10`–`10.17` (cache nieużywany; `-1` dla wolumenu USB), flagi NFS v4/SSH/Telnet/FTP `14.2`–`14.19` (QTS 5.2 ich nie zwraca).
+- UPS na baterii, dane UPS-a przy odłączonym UPS-ie i *Network UPS slave* niesprawdzone; patrz *Znane problemy* w README.
 
 ### v5.0.0 – 12.12.2026
 
