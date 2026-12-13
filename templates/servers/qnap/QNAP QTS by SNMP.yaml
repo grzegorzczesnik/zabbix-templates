@@ -12,7 +12,7 @@ zabbix_export:
         PL: Monitoring NAS-ów QNAP z QTS przez SNMP: stan systemu (CPU, pamięć, swap, temperatury, wentylatory, czas pracy, firmware), pamięć masowa (dyski fizyczne ze SMART, grupy RAID, pule pamięci, wolumeny logiczne i ich wydajność), interfejsy sieciowe, dyski zewnętrzne USB/eSATA, aplikacje QTS, usługi SMB/NFS/WWW oraz pułapki SNMP rozdzielone według poziomu zdarzenia QTS (Error, Warning, pozostałe). Sprawdzone na TVS-473e i TS-251 z QTS 5.2; QuTS hero niesprawdzone. Pułapki wymagają snmptrapd z zabbix_trap_handler.sh na serwerze lub proxy Zabbix oraz ustawienia pułapek w QTS na ich adres - patrz README. Progi ustawia się w makrach szablonu. Strona projektu: https://github.com/grzegorzczesnik/zabbix-templates/tree/main/templates/servers/qnap
       vendor:
         name: 'Grzegorz Cześnik - grzegorz@net59.pl'
-        version: 5.1.0
+        version: 5.2.0
       groups:
         - name: Templates
       items:
@@ -258,6 +258,52 @@ zabbix_export:
               value: application
             - tag: scope
               value: audit
+        - uuid: b5b43b275faf41c381006c99119edb1d
+          name: 'Containers: Running containers'
+          type: DEPENDENT
+          key: qnap.container.running
+          history: 90d
+          description: |
+            EN: Number of running containers of Container Station, counted as processes named "containerd-shim" in Processes: Raw data. Verified on TVS-473e on 2026-12-13: 2 processes = 2 containers running in Container Station.
+            PL: Liczba uruchomionych kontenerów Container Station, liczona jako procesy o nazwie "containerd-shim" w Processes: Raw data. Sprawdzone na TVS-473e 13.12.2026: 2 procesy = 2 uruchomione kontenery w Container Station.
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - |
+                  var n = 0;
+                  value.split('\n').forEach(function (line) {
+                      if (/ = STRING: "containerd-shim"\s*$/.test(line)) n++;
+                  });
+                  return n;
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          master_item:
+            key: qnap.proc.walk
+          tags:
+            - tag: component
+              value: application
+            - tag: scope
+              value: availability
+          triggers:
+            - uuid: aefbd62d7e704aedbf2eee5b8723c576
+              expression: 'last(/QNAP QTS by SNMP/qnap.container.running)<last(/QNAP QTS by SNMP/qnap.container.running,#2)'
+              recovery_mode: NONE
+              name: 'Number of running containers decreased on {HOST.NAME}'
+              event_name: 'Number of running containers decreased on {HOST.NAME}: {FUNCTION.VALUE2} → {FUNCTION.VALUE1}'
+              priority: WARNING
+              description: |
+                EN: Fewer containers are running than at the previous check (previous → current number in the event name). A container was stopped or crashed. Check Container Station. One problem per change, close it manually.
+                PL: Działa mniej kontenerów niż przy poprzednim odczycie (poprzednia → obecna liczba w nazwie zdarzenia). Któryś kontener został zatrzymany albo się wyłożył. Sprawdź Container Station. Jeden problem na zmianę, zamykany ręcznie.
+              manual_close: 'YES'
+              dependencies:
+                - name: 'No SNMP data collection on {HOST.NAME}'
+                  expression: 'max(/QNAP QTS by SNMP/zabbix[host,snmp,available],5m)=0'
+              tags:
+                - tag: component
+                  value: application
+                - tag: scope
+                  value: availability
         - uuid: c19843af075043eb9bd45ce9ed4e1315
           name: 'CPU usage'
           type: SNMP_AGENT
@@ -426,6 +472,22 @@ zabbix_export:
               value: application
             - tag: scope
               value: inventory
+        - uuid: e5d5dcdc2ba94baa9ce8ec536e816be6
+          name: 'Processes: Raw data'
+          type: SNMP_AGENT
+          snmp_oid: 'walk[1.3.6.1.2.1.25.4.2.1.2]'
+          key: qnap.proc.walk
+          delay: 5m
+          history: 1d
+          value_type: TEXT
+          description: |
+            EN: Names of all running processes (HOST-RESOURCES-MIB hrSWRunName, about 1100 entries, walk takes about 1 s on TVS-473e). Master item for Running VMs and Running containers. OID: 1.3.6.1.2.1.25.4.2.1.2
+            PL: Nazwy wszystkich uruchomionych procesów (HOST-RESOURCES-MIB hrSWRunName, ok. 1100 wpisów, walk trwa ok. 1 s na TVS-473e). Item główny dla Running VMs i Running containers. OID: 1.3.6.1.2.1.25.4.2.1.2
+          tags:
+            - tag: component
+              value: system
+            - tag: scope
+              value: raw
         - uuid: 888a5af405bc443b8b0d3a2bc150d87c
           name: 'SMART attributes: Raw data'
           type: SNMP_AGENT
@@ -498,6 +560,40 @@ zabbix_export:
                   value: disk
                 - tag: scope
                   value: availability
+        - uuid: d53ac68b5d5849928f819555bdf333a0
+          name: 'SNMP: Requests with wrong community'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.2.1.11.4.0
+          key: qnap.snmp.bad_community
+          delay: 5m
+          history: 90d
+          description: |
+            EN: Number of SNMP requests with a wrong community name since the previous check (SNMPv2-MIB snmpInBadCommunityNames, simple change every 5 minutes). Growth means that some device or program asks the NAS with an old or wrong community, or that the SNMP port is reachable from an untrusted network. OID: 1.3.6.1.2.1.11.4.0
+            PL: Liczba zapytań SNMP ze złą nazwą community od poprzedniego odczytu (SNMPv2-MIB snmpInBadCommunityNames, prosta zmiana co 5 minut). Wzrost oznacza, że jakieś urządzenie albo program odpytuje NAS starym lub złym community albo że port SNMP jest osiągalny z niezaufanej sieci. OID: 1.3.6.1.2.1.11.4.0
+          preprocessing:
+            - type: SIMPLE_CHANGE
+          tags:
+            - tag: component
+              value: snmp
+            - tag: scope
+              value: security
+          triggers:
+            - uuid: 465e4f08e61f4c2d899ca7d86ce73cb2
+              expression: 'sum(/QNAP QTS by SNMP/qnap.snmp.bad_community,1h)>{$QNAP.SNMP.BADCOMM.MAX}'
+              name: 'SNMP requests with a wrong community on {HOST.NAME}'
+              opdata: 'Last 5 minutes: {ITEM.LASTVALUE1}'
+              priority: WARNING
+              description: |
+                EN: The NAS received SNMP requests with a wrong community in the last hour. Find the device or program that asks with an old or wrong community (e.g. a second monitoring system or an old script), and check that SNMP on the NAS is reachable only from trusted networks.
+                PL: NAS dostał w ostatniej godzinie zapytania SNMP ze złym community. Znajdź urządzenie albo program, które odpytuje starym lub złym community (np. drugi system monitoringu albo stary skrypt), i sprawdź, czy SNMP na NAS-ie jest osiągalne tylko z zaufanych sieci.
+              dependencies:
+                - name: 'No SNMP data collection on {HOST.NAME}'
+                  expression: 'max(/QNAP QTS by SNMP/zabbix[host,snmp,available],5m)=0'
+              tags:
+                - tag: component
+                  value: snmp
+                - tag: scope
+                  value: security
         - uuid: 9ff51c1337ba4b2281dbfb026feb56a7
           name: 'UPS: Battery charge'
           type: SNMP_AGENT
@@ -903,6 +999,52 @@ zabbix_export:
               value: external
             - tag: scope
               value: audit
+        - uuid: 92ff47787c51495d87abe0e386508e59
+          name: 'Virtualization: Running VMs'
+          type: DEPENDENT
+          key: qnap.vm.running
+          history: 90d
+          description: |
+            EN: Number of running virtual machines of Virtualization Station, counted as processes named "qemu-system-x86" in Processes: Raw data. Verified on TVS-473e on 2026-12-13: 6 processes = 6 VMs running in Virtualization Station.
+            PL: Liczba uruchomionych maszyn wirtualnych Virtualization Station, liczona jako procesy o nazwie "qemu-system-x86" w Processes: Raw data. Sprawdzone na TVS-473e 13.12.2026: 6 procesów = 6 uruchomionych VM w Virtualization Station.
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - |
+                  var n = 0;
+                  value.split('\n').forEach(function (line) {
+                      if (/ = STRING: "qemu-system-x86"\s*$/.test(line)) n++;
+                  });
+                  return n;
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          master_item:
+            key: qnap.proc.walk
+          tags:
+            - tag: component
+              value: application
+            - tag: scope
+              value: availability
+          triggers:
+            - uuid: c9a1aff1f1bd443391ca4ef821e05677
+              expression: 'last(/QNAP QTS by SNMP/qnap.vm.running)<last(/QNAP QTS by SNMP/qnap.vm.running,#2)'
+              recovery_mode: NONE
+              name: 'Number of running VMs decreased on {HOST.NAME}'
+              event_name: 'Number of running VMs decreased on {HOST.NAME}: {FUNCTION.VALUE2} → {FUNCTION.VALUE1}'
+              priority: WARNING
+              description: |
+                EN: Fewer virtual machines are running than at the previous check (previous → current number in the event name). A VM was shut down or stopped unexpectedly. Check Virtualization Station. One problem per change, close it manually.
+                PL: Działa mniej maszyn wirtualnych niż przy poprzednim odczycie (poprzednia → obecna liczba w nazwie zdarzenia). Któraś VM została wyłączona albo zatrzymała się nieoczekiwanie. Sprawdź Virtualization Station. Jeden problem na zmianę, zamykany ręcznie.
+              manual_close: 'YES'
+              dependencies:
+                - name: 'No SNMP data collection on {HOST.NAME}'
+                  expression: 'max(/QNAP QTS by SNMP/zabbix[host,snmp,available],5m)=0'
+              tags:
+                - tag: component
+                  value: application
+                - tag: scope
+                  value: availability
         - uuid: d2045ec66f9b472fb3e13560f99375a3
           name: 'System: Last SNMP trap (other)'
           type: SNMP_TRAP
@@ -3736,6 +3878,9 @@ zabbix_export:
         - macro: '{$QNAP.NFS.CONTROL}'
           value: '1'
           description: 'EN: Alert when the NFS service (TCP port 2049) is down: 1 = yes, 0 = no. Set 0 on the host if NFS is not used. PL: Alarm, gdy usługa NFS (port TCP 2049) nie działa: 1 = tak, 0 = nie. Ustaw 0 na hoście, jeśli NFS nie jest używany.'
+        - macro: '{$QNAP.SNMP.BADCOMM.MAX}'
+          value: '0'
+          description: 'EN: Number of SNMP requests with a wrong community within 1 hour above which a warning is raised. PL: Liczba zapytań SNMP ze złym community w ciągu godziny, powyżej której pojawia się ostrzeżenie.'
         - macro: '{$QNAP.UPS.CONTROL}'
           value: '1'
           description: 'EN: Alert when the NAS does not detect its UPS: 1 = yes, 0 = no. Set 0 on the host if the NAS has no UPS. PL: Alarm, gdy NAS nie wykrywa swojego UPS-a: 1 = tak, 0 = nie. Ustaw 0 na hoście, jeśli NAS nie ma UPS-a.'
@@ -5716,6 +5861,495 @@ zabbix_export:
                     - type: STRING
                       name: thresholds.2.threshold
                       value: '95'
+            - name: UPS
+              widgets:
+                - type: item
+                  name: 'UPS Model'
+                  width: '18'
+                  height: '3'
+                  hide_header: 'YES'
+                  fields:
+                    - type: INTEGER
+                      name: decimal_size
+                      value: '14'
+                    - type: INTEGER
+                      name: desc_size
+                      value: '12'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: 'QNAP QTS by SNMP'
+                        key: qnap.ups.model
+                    - type: INTEGER
+                      name: show.0
+                      value: '1'
+                    - type: INTEGER
+                      name: show.1
+                      value: '2'
+                    - type: INTEGER
+                      name: show.2
+                      value: '3'
+                    - type: INTEGER
+                      name: time_size
+                      value: '12'
+                    - type: INTEGER
+                      name: units_bold
+                      value: '0'
+                    - type: INTEGER
+                      name: units_show
+                      value: '0'
+                    - type: INTEGER
+                      name: value_size
+                      value: '16'
+                - type: gauge
+                  name: 'Battery charge'
+                  'y': '3'
+                  width: '18'
+                  height: '5'
+                  hide_header: 'YES'
+                  fields:
+                    - type: INTEGER
+                      name: angle
+                      value: '270'
+                    - type: INTEGER
+                      name: decimal_places
+                      value: '0'
+                    - type: INTEGER
+                      name: desc_size
+                      value: '12'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: 'QNAP QTS by SNMP'
+                        key: qnap.ups.battery.charge
+                    - type: STRING
+                      name: max
+                      value: '100'
+                    - type: STRING
+                      name: min
+                      value: '0'
+                    - type: STRING
+                      name: needle_color
+                      value: 607D8B
+                    - type: INTEGER
+                      name: show.0
+                      value: '1'
+                    - type: INTEGER
+                      name: show.1
+                      value: '2'
+                    - type: INTEGER
+                      name: show.2
+                      value: '3'
+                    - type: INTEGER
+                      name: show.3
+                      value: '4'
+                    - type: INTEGER
+                      name: show.4
+                      value: '5'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: E53935
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: FBC02D
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '50'
+                    - type: STRING
+                      name: thresholds.2.color
+                      value: 43A047
+                    - type: STRING
+                      name: thresholds.2.threshold
+                      value: '90'
+                    - type: INTEGER
+                      name: th_arc_size
+                      value: '15'
+                    - type: INTEGER
+                      name: th_show_arc
+                      value: '1'
+                - type: item
+                  name: 'Battery warning level'
+                  'y': '8'
+                  width: '18'
+                  height: '5'
+                  hide_header: 'YES'
+                  fields:
+                    - type: INTEGER
+                      name: decimal_places
+                      value: '0'
+                    - type: INTEGER
+                      name: decimal_size
+                      value: '14'
+                    - type: STRING
+                      name: description
+                      value: 'Battery warning level'
+                    - type: INTEGER
+                      name: desc_size
+                      value: '12'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: 'QNAP QTS by SNMP'
+                        key: qnap.ups.battery.warn
+                    - type: INTEGER
+                      name: show.0
+                      value: '1'
+                    - type: INTEGER
+                      name: show.1
+                      value: '2'
+                    - type: INTEGER
+                      name: units_size
+                      value: '16'
+                    - type: INTEGER
+                      name: value_size
+                      value: '16'
+                - type: item
+                  name: 'UPS Connection'
+                  x: '18'
+                  width: '18'
+                  height: '3'
+                  hide_header: 'YES'
+                  fields:
+                    - type: INTEGER
+                      name: decimal_places
+                      value: '0'
+                    - type: INTEGER
+                      name: decimal_size
+                      value: '14'
+                    - type: INTEGER
+                      name: desc_size
+                      value: '12'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: 'QNAP QTS by SNMP'
+                        key: qnap.ups.connected
+                    - type: INTEGER
+                      name: show.0
+                      value: '1'
+                    - type: INTEGER
+                      name: show.1
+                      value: '2'
+                    - type: INTEGER
+                      name: show.2
+                      value: '3'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: E53935
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '-1'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: 43A047
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '1'
+                    - type: INTEGER
+                      name: time_size
+                      value: '12'
+                    - type: INTEGER
+                      name: units_bold
+                      value: '0'
+                    - type: INTEGER
+                      name: units_show
+                      value: '0'
+                    - type: INTEGER
+                      name: value_size
+                      value: '16'
+                - type: gauge
+                  name: 'UPS load'
+                  x: '18'
+                  'y': '3'
+                  width: '18'
+                  height: '5'
+                  hide_header: 'YES'
+                  fields:
+                    - type: INTEGER
+                      name: angle
+                      value: '270'
+                    - type: INTEGER
+                      name: decimal_places
+                      value: '0'
+                    - type: INTEGER
+                      name: desc_size
+                      value: '12'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: 'QNAP QTS by SNMP'
+                        key: qnap.ups.load
+                    - type: STRING
+                      name: max
+                      value: '100'
+                    - type: STRING
+                      name: min
+                      value: '0'
+                    - type: STRING
+                      name: needle_color
+                      value: 607D8B
+                    - type: INTEGER
+                      name: show.0
+                      value: '1'
+                    - type: INTEGER
+                      name: show.1
+                      value: '2'
+                    - type: INTEGER
+                      name: show.2
+                      value: '3'
+                    - type: INTEGER
+                      name: show.3
+                      value: '4'
+                    - type: INTEGER
+                      name: show.4
+                      value: '5'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: 43A047
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: FBC02D
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '60'
+                    - type: STRING
+                      name: thresholds.2.color
+                      value: E53935
+                    - type: STRING
+                      name: thresholds.2.threshold
+                      value: '80'
+                    - type: INTEGER
+                      name: th_arc_size
+                      value: '15'
+                    - type: INTEGER
+                      name: th_show_arc
+                      value: '1'
+                - type: problems
+                  name: 'UPS problems'
+                  x: '18'
+                  'y': '8'
+                  width: '54'
+                  height: '5'
+                  hide_header: 'YES'
+                  fields:
+                    - type: STRING
+                      name: reference
+                      value: YTYUC
+                    - type: INTEGER
+                      name: severities.0
+                      value: '2'
+                    - type: INTEGER
+                      name: severities.1
+                      value: '3'
+                    - type: INTEGER
+                      name: severities.2
+                      value: '4'
+                    - type: INTEGER
+                      name: severities.3
+                      value: '5'
+                    - type: INTEGER
+                      name: show
+                      value: '3'
+                    - type: INTEGER
+                      name: show_tags
+                      value: '1'
+                    - type: INTEGER
+                      name: tags.0.operator
+                      value: '0'
+                    - type: STRING
+                      name: tags.0.tag
+                      value: component
+                    - type: STRING
+                      name: tags.0.value
+                      value: power
+                - type: item
+                  name: 'UPS Status'
+                  x: '36'
+                  width: '12'
+                  height: '3'
+                  hide_header: 'YES'
+                  fields:
+                    - type: INTEGER
+                      name: decimal_size
+                      value: '14'
+                    - type: INTEGER
+                      name: desc_size
+                      value: '12'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: 'QNAP QTS by SNMP'
+                        key: qnap.ups.status
+                    - type: INTEGER
+                      name: show.0
+                      value: '1'
+                    - type: INTEGER
+                      name: show.1
+                      value: '2'
+                    - type: INTEGER
+                      name: show.2
+                      value: '3'
+                    - type: INTEGER
+                      name: time_size
+                      value: '12'
+                    - type: INTEGER
+                      name: units_bold
+                      value: '0'
+                    - type: INTEGER
+                      name: units_show
+                      value: '0'
+                    - type: INTEGER
+                      name: value_size
+                      value: '16'
+                - type: svggraph
+                  name: 'Battery charge and load'
+                  x: '36'
+                  'y': '3'
+                  width: '36'
+                  height: '5'
+                  hide_header: 'YES'
+                  fields:
+                    - type: STRING
+                      name: ds.0.color
+                      value: 43A047
+                    - type: STRING
+                      name: ds.0.data_set_label
+                      value: 'Battery charge'
+                    - type: INTEGER
+                      name: ds.0.fill
+                      value: '0'
+                    - type: STRING
+                      name: ds.0.items.0
+                      value: 'UPS: Battery charge'
+                    - type: INTEGER
+                      name: ds.0.width
+                      value: '2'
+                    - type: STRING
+                      name: ds.1.color
+                      value: 1E88E5
+                    - type: STRING
+                      name: ds.1.data_set_label
+                      value: Load
+                    - type: INTEGER
+                      name: ds.1.fill
+                      value: '0'
+                    - type: STRING
+                      name: ds.1.items.0
+                      value: 'UPS: Load'
+                    - type: INTEGER
+                      name: ds.1.width
+                      value: '2'
+                    - type: STRING
+                      name: lefty_max
+                      value: '100'
+                    - type: STRING
+                      name: lefty_min
+                      value: '0'
+                    - type: INTEGER
+                      name: legend_lines
+                      value: '2'
+                    - type: INTEGER
+                      name: legend_lines_mode
+                      value: '1'
+                    - type: INTEGER
+                      name: legend_statistic
+                      value: '1'
+                    - type: STRING
+                      name: reference
+                      value: ZRORM
+                    - type: INTEGER
+                      name: righty
+                      value: '0'
+                    - type: INTEGER
+                      name: show_problems
+                      value: '1'
+                    - type: INTEGER
+                      name: simple_triggers
+                      value: '1'
+                - type: item
+                  name: 'Manufacture date'
+                  x: '48'
+                  width: '12'
+                  height: '3'
+                  hide_header: 'YES'
+                  fields:
+                    - type: INTEGER
+                      name: decimal_size
+                      value: '14'
+                    - type: INTEGER
+                      name: desc_size
+                      value: '12'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: 'QNAP QTS by SNMP'
+                        key: qnap.ups.mfr_date
+                    - type: INTEGER
+                      name: show.0
+                      value: '1'
+                    - type: INTEGER
+                      name: show.1
+                      value: '2'
+                    - type: INTEGER
+                      name: show.2
+                      value: '3'
+                    - type: INTEGER
+                      name: time_size
+                      value: '12'
+                    - type: INTEGER
+                      name: units_bold
+                      value: '0'
+                    - type: INTEGER
+                      name: units_show
+                      value: '0'
+                    - type: INTEGER
+                      name: value_size
+                      value: '16'
+                - type: item
+                  name: 'Battery type'
+                  x: '60'
+                  width: '12'
+                  height: '3'
+                  hide_header: 'YES'
+                  fields:
+                    - type: INTEGER
+                      name: decimal_size
+                      value: '14'
+                    - type: INTEGER
+                      name: desc_size
+                      value: '12'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: 'QNAP QTS by SNMP'
+                        key: qnap.ups.battery.type
+                    - type: INTEGER
+                      name: show.0
+                      value: '1'
+                    - type: INTEGER
+                      name: show.1
+                      value: '2'
+                    - type: INTEGER
+                      name: show.2
+                      value: '3'
+                    - type: INTEGER
+                      name: time_size
+                      value: '12'
+                    - type: INTEGER
+                      name: units_bold
+                      value: '0'
+                    - type: INTEGER
+                      name: units_show
+                      value: '0'
+                    - type: INTEGER
+                      name: value_size
+                      value: '16'
       valuemaps:
         - uuid: 8d812990dd6d446e91e7a1ffb0594b3d
           name: 'QNAP Disk Status'

@@ -4,6 +4,33 @@
 
 ## 🇬🇧 English Version
 
+### v5.2.0 – 2026-12-13
+
+**Zabbix Version:** 8.0
+
+Nothing from 5.1.0 is removed and no item key, tag or trigger expression of 5.1.0 changes; UUIDs of existing elements are unchanged; import over 5.1.0 keeps history.
+
+#### ✨ Added
+
+- Item **SNMP: Requests with wrong community** (`1.3.6.1.2.1.11.4.0`, every 5 minutes, *Simple change*) and trigger **SNMP requests with a wrong community** (Warning, `sum(…,1h)>{$QNAP.SNMP.BADCOMM.MAX}`, depends on *No SNMP data collection*); macro **{$QNAP.SNMP.BADCOMM.MAX}** = 0.
+- Item **Processes: Raw data** (`walk[1.3.6.1.2.1.25.4.2.1.2]`, every 5 minutes, history 1d) and dependent items **Virtualization: Running VMs** and **Containers: Running containers** (JavaScript counts processes `qemu-system-x86` and `containerd-shim`, *Discard unchanged with heartbeat* 1h).
+- Triggers **Number of running VMs decreased** and **Number of running containers decreased** (Warning, `last(…)<last(…,#2)`, event name `…: {FUNCTION.VALUE2} → {FUNCTION.VALUE1}`, OK event generation None, manual close, depend on *No SNMP data collection*).
+- Dashboard page **UPS**: item value widgets (model, connection with red/green threshold, status, manufacture date, battery type, battery warning level), gauges **Battery charge** (0 red, 50 yellow, 90 green) and **UPS load** (0 green, 60 yellow, 80 red), graph **Battery charge and load** (legend min/avg/max, simple triggers, problems), **UPS problems** (tag `component` contains `power`).
+
+#### 🧪 Tests (TVS-473e, QTS 5.2)
+
+- 2026-12-12 15:04 / 2026-12-13 11:29: `snmpInBadCommunityNames` 549 → 569, snmpd uptime 22 d 20:45 → 23 d 17:06 (no restart).
+- 2026-12-13 12:00:10: *SNMP requests with a wrong community on QNAP TVS-473e* opened (still open at 16:55, *Last 5 minutes: 0* – at least one wrong request every hour); created before the severity was set, so this event is *Not classified*.
+- 2026-12-13 11:29: walk of `hrSWRunName` – 1110 lines in 1.1 s; `hrSWRunParameters` – 1116 lines in 3.7 s (not used).
+- 2026-12-13 11:31: 6 × `qemu-system-x86`, 2 × `containerd-shim`; Virtualization Station 6 running VMs, Container Station 2 running containers.
+- 2026-12-13 ~11:44: VM *limesurvey* stopped – 11:45:17 problem *Number of running VMs decreased on QNAP TVS-473e: 6 → 5*; VM started again, problem closed manually.
+- 2026-12-13 12:21 – 16:50: dashboard page *UPS* on TVS-473e: `Back-UPS XS 1400U`, *Connected*, `ok`, battery 100 %, load 13–14 %.
+
+#### ℹ️ Design notes
+
+- VM UUIDs are in `hrSWRunParameters` (`-name guest=<UUID>`, verified against Virtualization Station on 2026-12-13); per-VM items were postponed (separate 3.7 s walk, manual UUID → name mapping).
+- Not added: power supply table of NAS-MIB (`…24681.1.4.1.1.1.1.3`, one row per enclosure, fan/temperature `-1`/`0`, status always `0`), UPS battery age.
+
 ### v5.1.0 – 2026-12-12
 
 **Zabbix Version:** 8.0
@@ -413,6 +440,33 @@ Version 2.0.0 is a major overhaul of the alerting logic and polling performance.
 ---
 
 ## 🇵🇱 Polska Wersja
+
+### v5.2.0 – 13.12.2026
+
+**Wersja Zabbix:** 8.0
+
+Nic z 5.1.0 nie jest usuwane, żaden klucz itemu, tag ani wyrażenie triggera z 5.1.0 się nie zmienia; UUID istniejących elementów bez zmian; import na 5.1.0 zachowuje historię.
+
+#### ✨ Dodane
+
+- Item **SNMP: Requests with wrong community** (`1.3.6.1.2.1.11.4.0`, co 5 minut, *Simple change*) i trigger **SNMP requests with a wrong community** (Warning, `sum(…,1h)>{$QNAP.SNMP.BADCOMM.MAX}`, zależy od *No SNMP data collection*); makro **{$QNAP.SNMP.BADCOMM.MAX}** = 0.
+- Item **Processes: Raw data** (`walk[1.3.6.1.2.1.25.4.2.1.2]`, co 5 minut, historia 1d) i itemy zależne **Virtualization: Running VMs** oraz **Containers: Running containers** (JavaScript liczy procesy `qemu-system-x86` i `containerd-shim`, *Discard unchanged with heartbeat* 1h).
+- Triggery **Number of running VMs decreased** i **Number of running containers decreased** (Warning, `last(…)<last(…,#2)`, nazwa zdarzenia `…: {FUNCTION.VALUE2} → {FUNCTION.VALUE1}`, OK event generation None, zamykane ręcznie, zależne od *No SNMP data collection*).
+- Strona dashboardu **UPS**: widgety item value (model, połączenie z progiem czerwony/zielony, status, data produkcji, typ baterii, próg ostrzeżenia baterii), wskaźniki **Battery charge** (0 czerwony, 50 żółty, 90 zielony) i **UPS load** (0 zielony, 60 żółty, 80 czerwony), wykres **Battery charge and load** (legenda min/avg/max, simple triggers, problemy), **UPS problems** (tag `component` zawiera `power`).
+
+#### 🧪 Testy (TVS-473e, QTS 5.2)
+
+- 12.12.2026 15:04 / 13.12.2026 11:29: `snmpInBadCommunityNames` 549 → 569, czas pracy snmpd 22 d 20:45 → 23 d 17:06 (bez restartu).
+- 13.12.2026 12:00:10: otwarty *SNMP requests with a wrong community on QNAP TVS-473e* (nadal otwarty o 16:55, *Last 5 minutes: 0* – co najmniej jedno złe zapytanie co godzinę); powstał przed ustawieniem ważności, więc to zdarzenie ma *Not classified*.
+- 13.12.2026 11:29: walk `hrSWRunName` – 1110 linii w 1,1 s; `hrSWRunParameters` – 1116 linii w 3,7 s (nieużywany).
+- 13.12.2026 11:31: 6 × `qemu-system-x86`, 2 × `containerd-shim`; Virtualization Station 6 uruchomionych VM, Container Station 2 uruchomione kontenery.
+- 13.12.2026 ok. 11:44: zatrzymana VM *limesurvey* – 11:45:17 problem *Number of running VMs decreased on QNAP TVS-473e: 6 → 5*; VM uruchomiona ponownie, problem zamknięty ręcznie.
+- 13.12.2026 12:21 – 16:50: strona dashboardu *UPS* na TVS-473e: `Back-UPS XS 1400U`, *Connected*, `ok`, bateria 100 %, obciążenie 13–14 %.
+
+#### ℹ️ Uwagi projektowe
+
+- UUID VM są w `hrSWRunParameters` (`-name guest=<UUID>`, sprawdzone z Virtualization Station 13.12.2026); itemy dla każdej VM odłożone (osobny walk 3,7 s, ręczne mapowanie UUID → nazwa).
+- Pominięte: tabela zasilaczy NAS-MIB (`…24681.1.4.1.1.1.1.3`, wiersz na każdą obudowę, wentylator/temperatura `-1`/`0`, status zawsze `0`), wiek baterii UPS.
 
 ### v5.1.0 – 12.12.2026
 

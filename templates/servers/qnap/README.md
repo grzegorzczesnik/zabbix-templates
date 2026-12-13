@@ -2,11 +2,19 @@
 
 An optimized, native SNMP template for QNAP NAS devices running QTS (tested on TVS-473e and TS-251 with QTS 5.2; QuTS hero not tested). Until version 4.5.0 it was named *SNMP QNAP TVS-473e*. Designed for production environments: SNMP polling of system health, storage and network, SNMP traps for QTS events, advanced JavaScript preprocessing, context macros and dependency trees to prevent alert fatigue.
 
-**Template version:** 5.1.0 (Release)  
+**Template version:** 5.2.0 (Release)  
 **Requires:** Zabbix 8.0+  
 **Author:** Grzegorz Cześnik (grzegorz@net59.pl)
 
 ---
+
+## ✅ What's New in Version 5.2.0 (vs 5.1.0)
+
+Nothing from 5.1.0 is removed and no item key, tag or trigger expression of 5.1.0 changes; import over 5.1.0 adds elements and a dashboard page. Checked on TVS-473e (QTS 5.2) on 2026-12-12 and 2026-12-13.
+* **SNMP requests with a wrong community:** item *SNMP: Requests with wrong community* (SNMPv2-MIB `snmpInBadCommunityNames`, every 5 minutes, *Simple change* = requests since the previous check) and trigger *SNMP requests with a wrong community* (Warning, sum over 1 hour above `{$QNAP.SNMP.BADCOMM.MAX}`, default 0). Shows that a device or program asks the NAS with an old or wrong community, or that SNMP is reachable from an untrusted network. On TVS-473e the counter grew from 549 (2026-12-12 15:04) to 569 (2026-12-13 11:29) with the same snmpd uptime.
+* **Running VMs and containers:** master item *Processes: Raw data* (HOST-RESOURCES-MIB `hrSWRunName`, walk every 5 minutes, about 1100 entries in 1.1 s on TVS-473e) and dependent items *Virtualization: Running VMs* (processes `qemu-system-x86`) and *Containers: Running containers* (processes `containerd-shim`); triggers *Number of running VMs decreased* and *Number of running containers decreased* (Warning, previous → current number in the event name, manual close). Checked 2026-12-13 11:31: 6 processes = 6 running VMs in Virtualization Station, 2 processes = 2 running containers in Container Station. VM test: VM stopped about 11:44, problem *… 6 → 5* at 11:45:17.
+* **Dashboard page *UPS*:** model, connection, status, manufacture date, battery type, warning level, gauges for battery charge (red below 50 %, yellow below 90 %) and load (yellow from 60 %, red from 80 %), graph of battery charge and load with problems, UPS problems (tag `component: power`).
+* **Checked and left out (2026-12-12 – 2026-12-13):** names of VMs and containers (SNMP gives only the VM UUID and the Docker ID in `hrSWRunParameters`; per-VM monitoring with a UUID → name macro is planned), the power supply table of NAS-MIB (one row per enclosure – NAS, QM2 card, BOOT, USB – fan and temperature `-1`/`0`, status always `0`), UPS battery age (the manufacture date is that of the UPS, not of the battery).
 
 ## ✅ What's New in Version 5.1.0 (vs 5.0.0)
 
@@ -117,6 +125,13 @@ Versions 3.1.0–3.4.0 were internal work versions and were not published; 4.0.0
 Full list: [CHANGELOG.md](CHANGELOG.md).
 
 ---
+
+## ⬆️ Upgrade notes (5.1.0 → 5.2.0)
+
+* **Import over 5.1.0** with *Create new* and *Update existing*; mark *Template dashboards* to get the *UPS* page. Nothing is removed, history is kept.
+* ***SNMP requests with a wrong community*** may appear soon after the import if something already asks the NAS with a wrong community. Find the source; to accept a known number of requests per hour raise `{$QNAP.SNMP.BADCOMM.MAX}` on the host.
+* **Planned VM or container stops** raise *Number of running … decreased*; close the problem manually.
+* **The new walk** of the process table adds one SNMP walk every 5 minutes (about 1 s on TVS-473e).
 
 ## ⬆️ Upgrade notes (5.0.0 → 5.1.0)
 
@@ -282,6 +297,7 @@ Volume, pool and interface macros support context, so you can set thresholds for
 | `{$QNAP.DRIVE.ENC.EXCLUDE}` | `^33$` | Regular expression of QNAP enclosure IDs skipped by *Physical Drive Discovery* (33 = USB on QTS 5.2). |
 | `{$QNAP.DRIVE.ENC.USB}` | `^33$` | Regular expression of QNAP enclosure IDs treated as USB by *USB Drive Hardware Discovery* (33 = USB on QTS 5.2). |
 | `{$QNAP.NFS.CONTROL}` | `1` | Alert when the NFS service (TCP port 2049) is down while QTS reports NFS v2/v3 as enabled: 1 = yes, 0 = no. Since 5.1.0 a NAS with NFS v2/v3 disabled needs no change. |
+| `{$QNAP.SNMP.BADCOMM.MAX}` | `0` | Number of SNMP requests with a wrong community within 1 hour above which *SNMP requests with a wrong community* is raised. |
 | `{$QNAP.UPS.CONTROL}` | `1` | Alert when the NAS does not detect its UPS: 1 = yes, 0 = no. Set 0 on hosts without a UPS. |
 | `{$QNAP.UPS.LOAD.MAX}` | `80` | UPS load (%) that must be exceeded for 15 minutes to raise *High UPS load*; a high load shortens the runtime on battery. |
 | `{$QNAP.WEB.PORT}` | `8080` | TCP port of the QTS web interface, used by the service check and the *Open QTS* link. |
@@ -337,6 +353,9 @@ All trigger names end with `on {HOST.NAME}` (omitted below). `{volume}` stands f
 | Template | `UPS is not detected` | Average | availability |  | off with `{$QNAP.UPS.CONTROL}` = 0; depends on *No SNMP data collection* |
 | Template | `UPS battery charge is below the warning level` | High | capacity |  | depends on *UPS is not detected*; not tested on battery |
 | Template | `High UPS load (>{$QNAP.UPS.LOAD.MAX}% for 15m)` | Warning | performance |  | depends on *UPS is not detected* |
+| Template | `SNMP requests with a wrong community` | Warning | security |  | sum over 1 hour > `{$QNAP.SNMP.BADCOMM.MAX}` |
+| Template | `Number of running VMs decreased` | Warning | availability |  | one problem per change, manual close; previous → current number in the event name |
+| Template | `Number of running containers decreased` | Warning | availability |  | one problem per change, manual close; previous → current number in the event name |
 | Template | `QTS web interface is down` | Average | availability |  |  |
 | Template | `CPU usage data is not responding (No data)` | Average | availability |  |  |
 | Template | `High CPU utilization for 10 minutes` | Warning | performance |  |  |
@@ -407,6 +426,7 @@ Built-in multi-page dashboard (slideshow can be started manually):
 * **Storage: Logical:** RAID group status and space utilization of volumes and pools, free space per pool and per volume, IOPS and latency graphs, time until full per pool and per volume; *Pool status* honeycomb.
 * **Network & Services:** interface status, mirrored traffic graph (in above, out below zero), *Interface Health* (speed and errors per port; yellow on any error, red from 2 errors/s), SMB and QTS web availability, ping response time graph and packet loss.
 * **Hardware Health:** CPU and system temperature over time, per-core utilization, fan status and speed.
+* **UPS:** model, connection, status, manufacture date, battery type and warning level; gauges for battery charge and load; graph of battery charge and load with UPS problems marked; UPS problems (tag `component: power`).
 
 ---
 
@@ -492,6 +512,11 @@ Built-in multi-page dashboard (slideshow can be started manually):
 | `snmpwalk` shows no UPS model, load or battery | QTS-MIB `13.2`–`13.9` answer only a direct GET (checked 2026-12-12 on both NAS) | Use `snmpget … 1.3.6.1.4.1.55062.1.13.2.0`; Zabbix items use GET |
 | *NFS service is down* does not fire on a NAS that serves NFS v4 only | The flag `nfsV2V3IsEnabled` covers NFS v2/v3; QTS 5.2 does not return the NFS v4 flag (`14.2`) | Limitation; keep NFS v2/v3 enabled or watch *Service status: NFS (file sharing)* |
 | *Thin volume* of a static volume not verified | No static volume on the test NAS; by the MIB (`volumeThin`: no/yes) a static volume is 0 | Report if a static volume shows *Yes (thin)* |
+| *SNMP requests with a wrong community* does not say who asks | `snmpInBadCommunityNames` is only a counter; the source address is not in SNMP | Check other monitoring systems, scripts and the SNMP access rules of QTS; the NAS firewall log may show the source |
+| *Number of running VMs decreased* after a restart from inside the VM or a planned stop | The count is taken every 5 minutes from the process list; a restart that takes longer than one check is seen as a stop | Expected; close the problem manually |
+| Containers of another type are not counted | Only `containerd-shim` processes (Docker containers of Container Station) are counted; checked with 2 containers on TVS-473e (2026-12-13) | Report the process name used by your container type |
+| VM and container names are not shown | SNMP gives only the process name; parameters contain the VM UUID and the Docker ID (`hrSWRunParameters`) | Per-VM monitoring with a UUID → name macro is planned for a later version |
+| The *UPS* dashboard page does not follow changed thresholds | Gauge thresholds are fixed numbers (battery 50/90 %, load 60/80 %) | After changing `{$QNAP.UPS.LOAD.MAX}`, also change the gauge on *UPS* |
 | *System Component Discovery* items may swap enclosures after an expansion unit is connected | Item keys use the index of the enclosure table (`{#SNMPINDEX}`); not tested – no expansion unit available | After connecting one, compare the enclosure *Serial number* with QTS |
 
 ---
@@ -511,11 +536,19 @@ See [CHANGELOG.md](CHANGELOG.md).
 
 Zoptymalizowany, natywny szablon SNMP dla serwerów NAS firmy QNAP (testowany na modelach TVS-473e oraz TS-251). Zaprojektowany dla środowisk produkcyjnych: odpytywanie SNMP stanu systemu, pamięci masowej i sieci, pułapki SNMP ze zdarzeniami QTS, preprocessing JavaScript, makra z kontekstem oraz drzewa zależności, aby zapobiegać fałszywym alarmom.
 
-**Wersja szablonu:** 5.1.0 (Release)  
+**Wersja szablonu:** 5.2.0 (Release)  
 **Wymagania:** Zabbix 8.0+  
 **Autor:** Grzegorz Cześnik (grzegorz@net59.pl)
 
 ---
+
+## ✅ Co nowego w wersji 5.2.0 (względem 5.1.0)
+
+Nic z 5.1.0 nie jest usuwane, żaden klucz itemu, tag ani wyrażenie triggera z 5.1.0 się nie zmienia; import na 5.1.0 dodaje elementy i stronę dashboardu. Sprawdzone na TVS-473e (QTS 5.2) 12.12.2026 i 13.12.2026.
+* **Zapytania SNMP ze złym community:** item *SNMP: Requests with wrong community* (SNMPv2-MIB `snmpInBadCommunityNames`, co 5 minut, *Simple change* = zapytania od poprzedniego odczytu) i trigger *SNMP requests with a wrong community* (Warning, suma z godziny powyżej `{$QNAP.SNMP.BADCOMM.MAX}`, domyślnie 0). Pokazuje, że jakieś urządzenie albo program odpytuje NAS starym lub złym community albo że SNMP jest osiągalne z niezaufanej sieci. Na TVS-473e licznik wzrósł z 549 (12.12.2026 15:04) do 569 (13.12.2026 11:29) przy tym samym czasie pracy snmpd.
+* **Uruchomione VM i kontenery:** item główny *Processes: Raw data* (HOST-RESOURCES-MIB `hrSWRunName`, walk co 5 minut, ok. 1100 wpisów w 1,1 s na TVS-473e) i itemy zależne *Virtualization: Running VMs* (procesy `qemu-system-x86`) oraz *Containers: Running containers* (procesy `containerd-shim`); triggery *Number of running VMs decreased* i *Number of running containers decreased* (Warning, poprzednia → obecna liczba w nazwie zdarzenia, zamykane ręcznie). Sprawdzone 13.12.2026 11:31: 6 procesów = 6 uruchomionych VM w Virtualization Station, 2 procesy = 2 uruchomione kontenery w Container Station. Test VM: VM zatrzymana ok. 11:44, problem *… 6 → 5* o 11:45:17.
+* **Strona dashboardu *UPS*:** model, połączenie, status, data produkcji, typ baterii, próg ostrzeżenia, wskaźniki naładowania baterii (czerwony poniżej 50 %, żółty poniżej 90 %) i obciążenia (żółty od 60 %, czerwony od 80 %), wykres naładowania i obciążenia z problemami, problemy UPS (tag `component: power`).
+* **Sprawdzone i pominięte (12.12.2026 – 13.12.2026):** nazwy VM i kontenerów (SNMP podaje w `hrSWRunParameters` tylko UUID VM i ID Dockera; monitoring każdej VM z makrem UUID → nazwa jest planowany), tabela zasilaczy NAS-MIB (wiersz na każdą obudowę – NAS, karta QM2, BOOT, USB – wentylator i temperatura `-1`/`0`, status zawsze `0`), wiek baterii UPS (data produkcji dotyczy UPS-a, nie baterii).
 
 ## ✅ Co nowego w wersji 5.1.0 (względem 5.0.0)
 
@@ -626,6 +659,13 @@ Wersje 3.1.0–3.4.0 były wewnętrznymi wersjami roboczymi i nie zostały opubl
 Pełna lista: [CHANGELOG.md](CHANGELOG.md).
 
 ---
+
+## ⬆️ Uwagi do aktualizacji (5.1.0 → 5.2.0)
+
+* **Import na 5.1.0** z *Create new* i *Update existing*; zaznacz *Template dashboards*, aby dostać stronę *UPS*. Nic nie znika, historia zostaje.
+* ***SNMP requests with a wrong community*** może pojawić się zaraz po imporcie, jeśli coś już odpytuje NAS złym community. Znajdź źródło; żeby dopuścić znaną liczbę zapytań na godzinę, podnieś `{$QNAP.SNMP.BADCOMM.MAX}` na hoście.
+* **Planowe zatrzymanie VM albo kontenera** daje *Number of running … decreased*; zamknij problem ręcznie.
+* **Nowy walk** tabeli procesów to jeden dodatkowy walk SNMP co 5 minut (ok. 1 s na TVS-473e).
 
 ## ⬆️ Uwagi do aktualizacji (5.0.0 → 5.1.0)
 
@@ -791,6 +831,7 @@ Makra dla wolumenów, pul i interfejsów obsługują kontekst, więc próg dla p
 | `{$QNAP.DRIVE.ENC.EXCLUDE}` | `^33$` | Wyrażenie regularne ID jednostek QNAP pomijanych przez *Physical Drive Discovery* (33 = USB w QTS 5.2). |
 | `{$QNAP.DRIVE.ENC.USB}` | `^33$` | Wyrażenie regularne ID jednostek QNAP traktowanych jako USB przez *USB Drive Hardware Discovery* (33 = USB w QTS 5.2). |
 | `{$QNAP.NFS.CONTROL}` | `1` | Alarm, gdy usługa NFS (port TCP 2049) nie działa, a QTS podaje, że NFS v2/v3 jest włączony: 1 = tak, 0 = nie. Od 5.1.0 NAS z wyłączonym NFS v2/v3 nie wymaga zmiany. |
+| `{$QNAP.SNMP.BADCOMM.MAX}` | `0` | Liczba zapytań SNMP ze złym community w ciągu godziny, powyżej której powstaje *SNMP requests with a wrong community*. |
 | `{$QNAP.UPS.CONTROL}` | `1` | Alarm, gdy NAS nie wykrywa swojego UPS-a: 1 = tak, 0 = nie. Ustaw 0 na hostach bez UPS-a. |
 | `{$QNAP.UPS.LOAD.MAX}` | `80` | Obciążenie UPS-a (%), które musi być przekroczone przez 15 minut, żeby pojawił się *High UPS load*; wysokie obciążenie skraca czas pracy na baterii. |
 | `{$QNAP.WEB.PORT}` | `8080` | Port TCP interfejsu WWW QTS, używany do sprawdzenia usługi i w linku *Open QTS*. |
@@ -846,6 +887,9 @@ Wszystkie nazwy triggerów kończą się na `on {HOST.NAME}` (pominięte poniże
 | Template | `UPS is not detected` | Average | availability |  | wyłączany `{$QNAP.UPS.CONTROL}` = 0; zależy od *No SNMP data collection* |
 | Template | `UPS battery charge is below the warning level` | High | capacity |  | zależy od *UPS is not detected*; niesprawdzony przy pracy na baterii |
 | Template | `High UPS load (>{$QNAP.UPS.LOAD.MAX}% for 15m)` | Warning | performance |  | zależy od *UPS is not detected* |
+| Template | `SNMP requests with a wrong community` | Warning | security |  | suma z godziny > `{$QNAP.SNMP.BADCOMM.MAX}` |
+| Template | `Number of running VMs decreased` | Warning | availability |  | jeden problem na zmianę, zamykany ręcznie; poprzednia → obecna liczba w nazwie zdarzenia |
+| Template | `Number of running containers decreased` | Warning | availability |  | jeden problem na zmianę, zamykany ręcznie; poprzednia → obecna liczba w nazwie zdarzenia |
 | Template | `QTS web interface is down` | Average | availability |  |  |
 | Template | `CPU usage data is not responding (No data)` | Average | availability |  |  |
 | Template | `High CPU utilization for 10 minutes` | Warning | performance |  |  |
@@ -916,6 +960,7 @@ Wbudowany, wielostronicowy dashboard (pokaz slajdów można włączyć ręcznie)
 * **Storage: Logical:** status grup RAID i zajętość wolumenów i pul, wolne miejsce każdej puli i każdego wolumenu, wykresy IOPS i opóźnienia, czas do zapełnienia każdej puli i każdego wolumenu; kafelki *Pool status*.
 * **Network & Services:** status interfejsów, lustrzany wykres ruchu (przychodzący nad zerem, wychodzący pod zerem), *Interface Health* (prędkość i błędy każdego portu; żółty przy każdym błędzie, czerwony od 2 błędów/s), dostępność SMB i WWW QTS, wykres czasu odpowiedzi pingu i strata pakietów.
 * **Hardware Health:** temperatura CPU i systemu w czasie, obciążenie rdzeni, status i prędkość wentylatorów.
+* **UPS:** model, połączenie, status, data produkcji, typ baterii i próg ostrzeżenia; wskaźniki naładowania baterii i obciążenia; wykres naładowania i obciążenia z zaznaczonymi problemami UPS; problemy UPS (tag `component: power`).
 
 ---
 
@@ -1001,6 +1046,11 @@ Wbudowany, wielostronicowy dashboard (pokaz slajdów można włączyć ręcznie)
 | `snmpwalk` nie pokazuje modelu, obciążenia ani baterii UPS-a | QTS-MIB `13.2`–`13.9` odpowiadają tylko na bezpośredni GET (sprawdzone 12.12.2026 na obu NAS-ach) | Użyj `snmpget … 1.3.6.1.4.1.55062.1.13.2.0`; itemy Zabbix używają GET |
 | *NFS service is down* nie zgłasza się na NAS-ie udostępniającym tylko NFS v4 | Flaga `nfsV2V3IsEnabled` dotyczy NFS v2/v3; QTS 5.2 nie zwraca flagi NFS v4 (`14.2`) | Ograniczenie; zostaw włączony NFS v2/v3 albo obserwuj *Service status: NFS (file sharing)* |
 | *Thin volume* dla wolumenu statycznego niesprawdzony | Na testowych NAS-ach nie ma wolumenu statycznego; według MIB (`volumeThin`: no/yes) wolumen statyczny ma 0 | Zgłoś, jeśli wolumen statyczny pokaże *Yes (thin)* |
+| *SNMP requests with a wrong community* nie mówi, kto pyta | `snmpInBadCommunityNames` to tylko licznik; adresu źródła nie ma w SNMP | Sprawdź inne systemy monitoringu, skrypty i reguły dostępu SNMP w QTS; źródło może pokazać log firewalla NAS-a |
+| *Number of running VMs decreased* po restarcie z wnętrza VM albo po planowym zatrzymaniu | Liczba jest brana co 5 minut z listy procesów; restart dłuższy niż jeden odczyt wygląda jak zatrzymanie | Oczekiwane; zamknij problem ręcznie |
+| Kontenery innego typu nie są liczone | Liczone są tylko procesy `containerd-shim` (kontenery Docker w Container Station); sprawdzone z 2 kontenerami na TVS-473e (13.12.2026) | Zgłoś nazwę procesu używaną przez Twój typ kontenerów |
+| Nazwy VM i kontenerów nie są pokazywane | SNMP podaje tylko nazwę procesu; parametry zawierają UUID VM i ID Dockera (`hrSWRunParameters`) | Monitoring każdej VM z makrem UUID → nazwa jest planowany w kolejnej wersji |
+| Strona dashboardu *UPS* nie uwzględnia zmienionych progów | Progi wskaźników są stałymi liczbami (bateria 50/90 %, obciążenie 60/80 %) | Po zmianie `{$QNAP.UPS.LOAD.MAX}` zmień też wskaźnik na stronie *UPS* |
 | Itemy *System Component Discovery* mogą zamienić się obudowami po podłączeniu jednostki rozszerzającej | Klucze itemów używają indeksu tabeli obudów (`{#SNMPINDEX}`); nie sprawdzone – brak jednostki rozszerzającej | Po podłączeniu porównaj *Serial number* obudów z QTS |
 
 ---
