@@ -16,6 +16,7 @@ Author / Autor: Grzegorz Cześnik – grzegorz@net59.pl
 | --- | --- | --- | --- | --- |
 | QNAP QTS by SNMP | QNAP NAS (tested on TVS-473e and TS-251, QTS 5.2) | 5.2.0 (2026-12-13) | 8.0 | [templates/servers/qnap](templates/servers/qnap) |
 | OpenSSH Debian by Zabbix agent 2 active | OpenSSH server on Debian 12 / 13 | 1.0.0 (2026-11-23) | 8.0 | [templates/servers/openssh](templates/servers/openssh) |
+| NUT UPS by external check | UPS through a NUT server (tested with QNAP QTS 5.2 and APC Back-UPS XS) | 1.0.0 (2026-12-14) | 8.0 | [templates/ups/nut](templates/ups/nut) |
 | SNMP D-Link DGS-1100-08 | D-Link DGS-1100-08 switch (SNMPv2c) | 2 (2026-10-24) | 7.4 | [templates/network/switches/d-link/DGS-1100-08](templates/network/switches/d-link/DGS-1100-08) |
 
 Each template folder has its own `README.md` (requirements, macros, known issues) and `CHANGELOG.md`. Read the template's README before importing – some templates need preparation on the host or on the device (SNMP, SNMP traps, agent configuration).
@@ -44,6 +45,7 @@ MIT – see [LICENSE](LICENSE).
 | --- | --- | --- | --- | --- |
 | QNAP QTS by SNMP | NAS QNAP (testowany na TVS-473e i TS-251, QTS 5.2) | 5.2.0 (2026-12-13) | 8.0 | [templates/servers/qnap](templates/servers/qnap) |
 | OpenSSH Debian by Zabbix agent 2 active | Serwer OpenSSH na Debianie 12 / 13 | 1.0.0 (2026-11-23) | 8.0 | [templates/servers/openssh](templates/servers/openssh) |
+| NUT UPS by external check | UPS przez serwer NUT (testowany z QNAP QTS 5.2 i APC Back-UPS XS) | 1.0.0 (2026-12-14) | 8.0 | [templates/ups/nut](templates/ups/nut) |
 | SNMP D-Link DGS-1100-08 | Przełącznik D-Link DGS-1100-08 (SNMPv2c) | 2 (2026-10-24) | 7.4 | [templates/network/switches/d-link/DGS-1100-08](templates/network/switches/d-link/DGS-1100-08) |
 
 Każdy folder szablonu ma własny `README.md` (wymagania, makra, znane problemy) i `CHANGELOG.md`. Przed importem przeczytaj README szablonu – niektóre szablony wymagają przygotowania hosta lub urządzenia (SNMP, pułapki SNMP, konfiguracja agenta).
