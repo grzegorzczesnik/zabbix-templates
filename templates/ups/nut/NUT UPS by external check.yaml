@@ -1,0 +1,423 @@
+zabbix_export:
+  version: '8.0'
+  template_groups:
+    - uuid: 7df96b18c230490a9a0a9e2307226338
+      name: Templates
+  templates:
+    - uuid: 52c6efaef8474b79b3591a1d1074be59
+      template: 'NUT UPS by external check'
+      name: 'NUT UPS by external check'
+      description: |
+        EN: Monitoring of a UPS through a Network UPS Tools (NUT) server, e.g. the one built into QNAP QTS: power status (on line, on battery, low battery, replace battery), estimated runtime, battery charge and voltage, input voltage, load and output power. Reads all UPS variables with upsc in one external check per minute. Requires the nut-client package and the script nut_ups.sh in the ExternalScripts directory of the Zabbix server or proxy that monitors the host - see README. Tested with QNAP TVS-473e and TS-251 (QTS 5.2) and APC Back-UPS XS 1400U and 700U. Project page: https://github.com/grzegorzczesnik/zabbix-templates/tree/main/templates/ups/nut
+        PL: Monitoring UPS-a przez serwer Network UPS Tools (NUT), np. wbudowany w QNAP QTS: stan zasilania (sieć, bateria, słaba bateria, bateria do wymiany), szacowany czas pracy, naładowanie i napięcie baterii, napięcie wejściowe, obciążenie i moc. Czyta wszystkie zmienne UPS-a poleceniem upsc w jednym external checku na minutę. Wymaga pakietu nut-client i skryptu nut_ups.sh w katalogu ExternalScripts serwera lub proxy Zabbix, które monitoruje host - patrz README. Sprawdzone z QNAP TVS-473e i TS-251 (QTS 5.2) oraz APC Back-UPS XS 1400U i 700U. Strona projektu: https://github.com/grzegorzczesnik/zabbix-templates/tree/main/templates/ups/nut
+      vendor:
+        name: 'Grzegorz Cześnik - grzegorz@net59.pl'
+        version: 1.0.0
+      groups:
+        - name: Templates
+      items:
+        - uuid: db316041eb5f49208c55b4b0f7390fe1
+          name: 'NUT: Battery charge'
+          type: DEPENDENT
+          key: nut.battery.charge
+          value_type: FLOAT
+          units: '%'
+          description: |
+            EN: Battery charge in percent (battery.charge).
+            PL: Naładowanie baterii w procentach (battery.charge).
+          preprocessing:
+            - type: REGEX
+              parameters:
+                - 'battery\.charge: ([0-9.]+)'
+                - \1
+          master_item:
+            key: 'nut_ups.sh["{$NUT.UPS.NAME}","{HOST.CONN}","{$NUT.PORT}"]'
+          tags:
+            - tag: component
+              value: power
+            - tag: scope
+              value: capacity
+        - uuid: 65f8d47175ae45abae423439344865af
+          name: 'NUT: Battery runtime'
+          type: DEPENDENT
+          key: nut.battery.runtime
+          value_type: FLOAT
+          units: s
+          description: |
+            EN: Runtime on battery estimated by the UPS for the current load (battery.runtime). While on mains it shows how long the UPS would last if power failed now.
+            PL: Czas pracy na baterii szacowany przez UPS dla bieżącego obciążenia (battery.runtime). Przy zasilaniu z sieci pokazuje, jak długo UPS wytrzymałby, gdyby teraz zabrakło prądu.
+          preprocessing:
+            - type: REGEX
+              parameters:
+                - 'battery\.runtime: ([0-9.]+)'
+                - \1
+          master_item:
+            key: 'nut_ups.sh["{$NUT.UPS.NAME}","{HOST.CONN}","{$NUT.PORT}"]'
+          tags:
+            - tag: component
+              value: power
+            - tag: scope
+              value: capacity
+          triggers:
+            - uuid: b2807904fb4b44dd86a6fe82882eda1e
+              expression: 'nodata(/NUT UPS by external check/nut.battery.runtime,{$NUT.NODATA.TIME})=1'
+              name: 'No data from NUT server for {$NUT.NODATA.TIME}'
+              priority: WARNING
+              description: |
+                EN: No battery runtime value for {$NUT.NODATA.TIME}: the NUT server does not answer, the UPS name is wrong or the UPS is disconnected from the NAS.
+                PL: Brak wartości czasu pracy baterii przez {$NUT.NODATA.TIME}: serwer NUT nie odpowiada, nazwa UPS-a jest błędna albo UPS jest odłączony od NAS-a.
+              tags:
+                - tag: component
+                  value: power
+                - tag: scope
+                  value: availability
+            - uuid: d2e5b7754b68436c8e6e7650528e93ab
+              expression: 'last(/NUT UPS by external check/nut.battery.runtime)<{$NUT.RUNTIME.MIN.WARN}'
+              name: 'UPS runtime is below {$NUT.RUNTIME.MIN.WARN}s'
+              opdata: 'Runtime: {ITEM.LASTVALUE1}'
+              priority: HIGH
+              description: |
+                EN: Estimated runtime on battery is below {$NUT.RUNTIME.MIN.WARN} seconds. On mains this means the load is too high or the battery is weak; on battery it means little time is left.
+                PL: Szacowany czas pracy na baterii jest poniżej {$NUT.RUNTIME.MIN.WARN} sekund. Przy zasilaniu z sieci oznacza to zbyt duże obciążenie albo słabą baterię; na baterii - że zostało mało czasu.
+              tags:
+                - tag: component
+                  value: power
+                - tag: scope
+                  value: capacity
+        - uuid: 7eb750821b35410ab775e209675a4fe9
+          name: 'NUT: Battery runtime low'
+          type: DEPENDENT
+          key: nut.battery.runtime.low
+          value_type: FLOAT
+          units: s
+          description: |
+            EN: Runtime (battery.runtime.low) at which the UPS reports a low battery.
+            PL: Czas pracy (battery.runtime.low), przy którym UPS zgłasza słabą baterię.
+          preprocessing:
+            - type: REGEX
+              parameters:
+                - 'battery\.runtime\.low: ([0-9.]+)'
+                - \1
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          master_item:
+            key: 'nut_ups.sh["{$NUT.UPS.NAME}","{HOST.CONN}","{$NUT.PORT}"]'
+          tags:
+            - tag: component
+              value: power
+            - tag: scope
+              value: capacity
+        - uuid: d77595d2d9a14811a1cd6128c09e81b3
+          name: 'NUT: Battery voltage'
+          type: DEPENDENT
+          key: nut.battery.voltage
+          value_type: FLOAT
+          units: V
+          description: |
+            EN: Battery voltage (battery.voltage); a steady drop while on mains may mean an ageing battery.
+            PL: Napięcie baterii (battery.voltage); stały spadek przy zasilaniu z sieci może oznaczać starzejącą się baterię.
+          preprocessing:
+            - type: REGEX
+              parameters:
+                - 'battery\.voltage: ([0-9.]+)'
+                - \1
+          master_item:
+            key: 'nut_ups.sh["{$NUT.UPS.NAME}","{HOST.CONN}","{$NUT.PORT}"]'
+          tags:
+            - tag: component
+              value: power
+            - tag: scope
+              value: health
+        - uuid: 8bb4f9bca4354654b4fe0ec1db63acc7
+          name: 'NUT: Input transfer high'
+          type: DEPENDENT
+          key: nut.input.transfer.high
+          value_type: FLOAT
+          units: V
+          description: |
+            EN: Input voltage above which the UPS switches to battery (input.transfer.high).
+            PL: Napięcie wejściowe, powyżej którego UPS przechodzi na baterię (input.transfer.high).
+          preprocessing:
+            - type: REGEX
+              parameters:
+                - 'input\.transfer\.high: ([0-9.]+)'
+                - \1
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          master_item:
+            key: 'nut_ups.sh["{$NUT.UPS.NAME}","{HOST.CONN}","{$NUT.PORT}"]'
+          tags:
+            - tag: component
+              value: power
+            - tag: scope
+              value: config
+        - uuid: 12892ca969a0403688307560a9020ec5
+          name: 'NUT: Input transfer low'
+          type: DEPENDENT
+          key: nut.input.transfer.low
+          value_type: FLOAT
+          units: V
+          description: |
+            EN: Input voltage below which the UPS switches to battery (input.transfer.low).
+            PL: Napięcie wejściowe, poniżej którego UPS przechodzi na baterię (input.transfer.low).
+          preprocessing:
+            - type: REGEX
+              parameters:
+                - 'input\.transfer\.low: ([0-9.]+)'
+                - \1
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          master_item:
+            key: 'nut_ups.sh["{$NUT.UPS.NAME}","{HOST.CONN}","{$NUT.PORT}"]'
+          tags:
+            - tag: component
+              value: power
+            - tag: scope
+              value: config
+        - uuid: ab7cc8eff1ca4629b154f9a5a27233f6
+          name: 'NUT: Input voltage'
+          type: DEPENDENT
+          key: nut.input.voltage
+          value_type: FLOAT
+          units: V
+          description: |
+            EN: Mains voltage at the UPS input (input.voltage).
+            PL: Napięcie sieci na wejściu UPS-a (input.voltage).
+          preprocessing:
+            - type: REGEX
+              parameters:
+                - 'input\.voltage: ([0-9.]+)'
+                - \1
+          master_item:
+            key: 'nut_ups.sh["{$NUT.UPS.NAME}","{HOST.CONN}","{$NUT.PORT}"]'
+          tags:
+            - tag: component
+              value: power
+            - tag: scope
+              value: health
+        - uuid: ef8b29cf5892448d971fe4d3c82ce8fc
+          name: 'NUT: Load'
+          type: DEPENDENT
+          key: nut.ups.load
+          value_type: FLOAT
+          units: '%'
+          description: |
+            EN: Output load in percent of the nominal real power (ups.load).
+            PL: Obciążenie wyjścia w procentach mocy nominalnej (ups.load).
+          preprocessing:
+            - type: REGEX
+              parameters:
+                - 'ups\.load: ([0-9.]+)'
+                - \1
+          master_item:
+            key: 'nut_ups.sh["{$NUT.UPS.NAME}","{HOST.CONN}","{$NUT.PORT}"]'
+          tags:
+            - tag: component
+              value: power
+            - tag: scope
+              value: performance
+        - uuid: da245a75f69a4fe6b569494828a6f7e5
+          name: 'NUT: Model'
+          type: DEPENDENT
+          key: nut.ups.model
+          value_type: CHAR
+          description: |
+            EN: UPS model (ups.model).
+            PL: Model UPS-a (ups.model).
+          preprocessing:
+            - type: REGEX
+              parameters:
+                - 'ups\.model: ([^\r\n]+)'
+                - \1
+            - type: TRIM
+              parameters:
+                - ' '
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          master_item:
+            key: 'nut_ups.sh["{$NUT.UPS.NAME}","{HOST.CONN}","{$NUT.PORT}"]'
+          tags:
+            - tag: component
+              value: power
+            - tag: scope
+              value: inventory
+        - uuid: 261447c71e6a4f37ae7116ff0d79847c
+          name: 'NUT: Output power'
+          type: CALCULATED
+          key: nut.ups.power
+          history: 90d
+          value_type: FLOAT
+          units: W
+          params: 'last(//nut.ups.load)*last(//nut.ups.realpower.nominal)/100'
+          description: |
+            EN: Estimated output power in watts: Load x Nominal real power / 100.
+            PL: Szacowana moc wyjściowa w watach: Load x Nominal real power / 100.
+          tags:
+            - tag: component
+              value: power
+            - tag: scope
+              value: performance
+        - uuid: 33fdee5d06aa4e77bd4b5fc59edf9119
+          name: 'NUT: Nominal real power'
+          type: DEPENDENT
+          key: nut.ups.realpower.nominal
+          value_type: FLOAT
+          units: W
+          description: |
+            EN: Nominal real power of the UPS in watts (ups.realpower.nominal).
+            PL: Nominalna moc czynna UPS-a w watach (ups.realpower.nominal).
+          preprocessing:
+            - type: REGEX
+              parameters:
+                - 'ups\.realpower\.nominal: ([0-9.]+)'
+                - \1
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          master_item:
+            key: 'nut_ups.sh["{$NUT.UPS.NAME}","{HOST.CONN}","{$NUT.PORT}"]'
+          tags:
+            - tag: component
+              value: power
+            - tag: scope
+              value: config
+        - uuid: db33b52fbd394edc9278e2d31bbe5c12
+          name: 'NUT: Status'
+          type: DEPENDENT
+          key: nut.ups.status
+          value_type: CHAR
+          description: |
+            EN: UPS status flags from NUT (ups.status), e.g. OL = on line (mains), OB = on battery, LB = low battery, RB = replace battery, CHRG = charging, DISCHRG = discharging. Several flags may appear together, e.g. "OB DISCHRG".
+            PL: Flagi stanu UPS-a z NUT (ups.status), np. OL = zasilanie z sieci, OB = praca na baterii, LB = słaba bateria, RB = bateria do wymiany, CHRG = ładowanie, DISCHRG = rozładowywanie. Kilka flag może wystąpić naraz, np. "OB DISCHRG".
+          preprocessing:
+            - type: REGEX
+              parameters:
+                - 'ups\.status: ([^\r\n]+)'
+                - \1
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1h
+          master_item:
+            key: 'nut_ups.sh["{$NUT.UPS.NAME}","{HOST.CONN}","{$NUT.PORT}"]'
+          tags:
+            - tag: component
+              value: power
+            - tag: scope
+              value: health
+          triggers:
+            - uuid: e4c2d00e66e94abaa361d08661d7ff8e
+              expression: 'find(/NUT UPS by external check/nut.ups.status,,"regexp","(^| )LB( |$)")=1'
+              name: 'UPS battery is low'
+              opdata: 'Status: {ITEM.LASTVALUE1}'
+              priority: DISASTER
+              description: |
+                EN: The UPS reports LB (low battery). The NAS will start its shutdown according to the QTS UPS settings.
+                PL: UPS zgłasza LB (słaba bateria). NAS rozpocznie wyłączanie zgodnie z ustawieniami UPS w QTS.
+              tags:
+                - tag: component
+                  value: power
+                - tag: scope
+                  value: availability
+            - uuid: 41f2911669f54d98bc348fefb5d7b142
+              expression: 'find(/NUT UPS by external check/nut.ups.status,,"regexp","(^| )RB( |$)")=1'
+              name: 'UPS battery needs replacement'
+              opdata: 'Status: {ITEM.LASTVALUE1}'
+              priority: WARNING
+              description: |
+                EN: The UPS reports RB (replace battery), usually after a failed battery test.
+                PL: UPS zgłasza RB (bateria do wymiany), zwykle po nieudanym teście baterii.
+              tags:
+                - tag: component
+                  value: power
+                - tag: scope
+                  value: health
+            - uuid: 69ec64e53f37439ba53b3889b381e891
+              expression: 'find(/NUT UPS by external check/nut.ups.status,,"regexp","(^| )OB( |$)")=1'
+              name: 'UPS is on battery'
+              opdata: 'Status: {ITEM.LASTVALUE1}'
+              priority: HIGH
+              description: |
+                EN: The UPS reports OB (on battery): mains power is missing or outside the transfer limits. The NAS is running on battery.
+                PL: UPS zgłasza OB (praca na baterii): brak zasilania z sieci lub napięcie poza progami przejścia. NAS pracuje na baterii.
+              dependencies:
+                - name: 'UPS battery is low'
+                  expression: 'find(/NUT UPS by external check/nut.ups.status,,"regexp","(^| )LB( |$)")=1'
+              tags:
+                - tag: component
+                  value: power
+                - tag: scope
+                  value: availability
+        - uuid: b1f4c0a7d07c4b1c837c41898cf30508
+          name: 'NUT: Self-test result'
+          type: DEPENDENT
+          key: nut.ups.test.result
+          value_type: CHAR
+          description: |
+            EN: Result of the last UPS self-test (ups.test.result), e.g. "No test initiated", "Done and passed", "Done and warning", "Done and error".
+            PL: Wynik ostatniego autotestu UPS-a (ups.test.result), np. "No test initiated", "Done and passed", "Done and warning", "Done and error".
+          preprocessing:
+            - type: REGEX
+              parameters:
+                - 'ups\.test\.result: ([^\r\n]+)'
+                - \1
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          master_item:
+            key: 'nut_ups.sh["{$NUT.UPS.NAME}","{HOST.CONN}","{$NUT.PORT}"]'
+          tags:
+            - tag: component
+              value: power
+            - tag: scope
+              value: health
+          triggers:
+            - uuid: 666b27fcfdf3460aaa8babaf2433c4c0
+              expression: 'find(/NUT UPS by external check/nut.ups.test.result,,"regexp","^Done and (warning|error)")=1'
+              name: 'UPS self-test failed'
+              opdata: 'Result: {ITEM.LASTVALUE1}'
+              priority: WARNING
+              description: |
+                EN: The last UPS self-test ended with a warning or an error.
+                PL: Ostatni autotest UPS-a zakończył się ostrzeżeniem lub błędem.
+              tags:
+                - tag: component
+                  value: power
+                - tag: scope
+                  value: health
+        - uuid: 94503d84846f413b97b824fce0ecf87b
+          name: 'NUT: Raw data'
+          type: EXTERNAL
+          key: 'nut_ups.sh["{$NUT.UPS.NAME}","{HOST.CONN}","{$NUT.PORT}"]'
+          history: 1d
+          value_type: TEXT
+          description: |
+            EN: All variables of the UPS as printed by upsc <ups>@<host>:<port>, one "name: value" per line. Master item for all other items of this template. {HOST.CONN} is the address of the host interface.
+            PL: Wszystkie zmienne UPS-a w postaci z upsc <ups>@<host>:<port>, jedna linia "nazwa: wartość". Item główny dla pozostałych itemów szablonu. {HOST.CONN} to adres interfejsu hosta.
+          timeout: 10s
+          tags:
+            - tag: component
+              value: power
+            - tag: scope
+              value: raw
+      tags:
+        - tag: class
+          value: power
+        - tag: target
+          value: nut
+      macros:
+        - macro: '{$NUT.NODATA.TIME}'
+          value: 5m
+          description: 'EN: Time without data from the NUT server after which a problem is raised. PL: Czas bez danych z serwera NUT, po którym powstaje problem.'
+        - macro: '{$NUT.PORT}'
+          value: '3493'
+          description: 'EN: TCP port of the NUT server. PL: Port TCP serwera NUT.'
+        - macro: '{$NUT.RUNTIME.MIN.WARN}'
+          value: '600'
+          description: 'EN: Estimated runtime on battery (seconds) below which a problem is raised. PL: Szacowany czas pracy na baterii (sekundy), poniżej którego powstaje problem.'
+        - macro: '{$NUT.UPS.NAME}'
+          value: qnapups
+          description: 'EN: Name of the UPS on the NUT server (QNAP QTS always uses qnapups). PL: Nazwa UPS-a na serwerze NUT (QNAP QTS zawsze używa qnapups).'
