@@ -12,7 +12,7 @@ zabbix_export:
         PL: Monitoring NAS-ów QNAP z QTS przez SNMP: stan systemu (CPU, pamięć, swap, temperatury, wentylatory, czas pracy, firmware), pamięć masowa (dyski fizyczne ze SMART, grupy RAID, pule pamięci, wolumeny logiczne i ich wydajność), interfejsy sieciowe, dyski zewnętrzne USB/eSATA, aplikacje QTS, usługi SMB/NFS/WWW oraz pułapki SNMP rozdzielone według poziomu zdarzenia QTS (Error, Warning, pozostałe). Sprawdzone na TVS-473e i TS-251 z QTS 5.2; QuTS hero niesprawdzone. Pułapki wymagają snmptrapd z zabbix_trap_handler.sh na serwerze lub proxy Zabbix oraz ustawienia pułapek w QTS na ich adres - patrz README. Progi ustawia się w makrach szablonu. Strona projektu: https://github.com/grzegorzczesnik/zabbix-templates/tree/main/templates/servers/qnap
       vendor:
         name: 'Grzegorz Cześnik - grzegorz@net59.pl'
-        version: 5.2.0
+        version: 5.3.0
       groups:
         - name: Templates
       items:
@@ -450,6 +450,72 @@ zabbix_export:
                   value: system
                 - tag: scope
                   value: audit
+        - uuid: 1d9f9f24e69c4028b5a4d865f6fbb693
+          name: 'Service status: FTP anonymous access enabled'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.55062.1.14.15.0
+          key: qnap.ftp.anonymous.enabled
+          delay: 1h
+          history: 90d
+          trends: '0'
+          description: |
+            EN: Whether anonymous FTP access is enabled in QTS (QTS-MIB ftpAnnonymousaccessEnabled): 0 = No, 1 = Yes. OID: 1.3.6.1.4.1.55062.1.14.15.0
+            PL: Czy w QTS włączony jest anonimowy dostęp FTP (QTS-MIB ftpAnnonymousaccessEnabled): 0 = No, 1 = Yes. OID: 1.3.6.1.4.1.55062.1.14.15.0
+          valuemap:
+            name: 'QNAP Service Enabled'
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          tags:
+            - tag: component
+              value: application
+            - tag: scope
+              value: security
+        - uuid: 188e1b82e1ab4d2d870efef7c503daa2
+          name: 'Service status: FTP enabled in QTS'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.55062.1.14.10.0
+          key: qnap.ftp.enabled
+          delay: 1h
+          history: 90d
+          trends: '0'
+          description: |
+            EN: Whether the FTP service is enabled in QTS (QTS-MIB ftpEnabled): 0 = No, 1 = Yes. OID: 1.3.6.1.4.1.55062.1.14.10.0
+            PL: Czy usługa FTP jest włączona w QTS (QTS-MIB ftpEnabled): 0 = No, 1 = Yes. OID: 1.3.6.1.4.1.55062.1.14.10.0
+          valuemap:
+            name: 'QNAP Service Enabled'
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          tags:
+            - tag: component
+              value: application
+            - tag: scope
+              value: security
+        - uuid: cf37479e24694ac7ba085d4184b75453
+          name: 'Service status: FTP without encryption allowed'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.55062.1.14.11.0
+          key: qnap.ftp.plain.enabled
+          delay: 1h
+          history: 90d
+          trends: '0'
+          description: |
+            EN: Whether standard FTP without TLS is allowed in QTS (QTS-MIB ftpProtocolStandardEnabled): 0 = No, 1 = Yes. OID: 1.3.6.1.4.1.55062.1.14.11.0
+            PL: Czy w QTS dozwolony jest zwykły FTP bez TLS (QTS-MIB ftpProtocolStandardEnabled): 0 = No, 1 = Yes. OID: 1.3.6.1.4.1.55062.1.14.11.0
+          valuemap:
+            name: 'QNAP Service Enabled'
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          tags:
+            - tag: component
+              value: application
+            - tag: scope
+              value: security
         - uuid: 7ac853c4443445dabd976894cabaef42
           name: 'Service status: NFS v2/v3 enabled in QTS'
           type: SNMP_AGENT
@@ -481,8 +547,8 @@ zabbix_export:
           history: 1d
           value_type: TEXT
           description: |
-            EN: Names of all running processes (HOST-RESOURCES-MIB hrSWRunName, about 1100 entries, walk takes about 1 s on TVS-473e). Master item for Running VMs and Running containers. OID: 1.3.6.1.2.1.25.4.2.1.2
-            PL: Nazwy wszystkich uruchomionych procesów (HOST-RESOURCES-MIB hrSWRunName, ok. 1100 wpisów, walk trwa ok. 1 s na TVS-473e). Item główny dla Running VMs i Running containers. OID: 1.3.6.1.2.1.25.4.2.1.2
+            EN: Names of all running processes (HOST-RESOURCES-MIB hrSWRunName, about 1100 entries, walk takes about 1 s on TVS-473e). Master item for Running VMs, Running containers and Process Discovery. OID: 1.3.6.1.2.1.25.4.2.1.2
+            PL: Nazwy wszystkich uruchomionych procesów (HOST-RESOURCES-MIB hrSWRunName, ok. 1100 wpisów, walk trwa ok. 1 s na TVS-473e). Item główny dla Running VMs, Running containers i Process Discovery. OID: 1.3.6.1.2.1.25.4.2.1.2
           tags:
             - tag: component
               value: system
@@ -577,21 +643,114 @@ zabbix_export:
               value: snmp
             - tag: scope
               value: security
+        - uuid: 2e5c2751f1e342e9a68f2ee53241a99f
+          name: 'SNMP: Requests with wrong community per hour'
+          type: CALCULATED
+          key: qnap.snmp.bad_community.1h
+          delay: 5m
+          history: 90d
+          params: 'sum(//qnap.snmp.bad_community,1h)'
+          description: |
+            EN: Number of SNMP requests with a wrong community name in the last hour (sum of SNMP: Requests with wrong community over 1 hour). Used by the trigger and shown in its operational data.
+            PL: Liczba zapytań SNMP ze złą nazwą community w ostatniej godzinie (suma SNMP: Requests with wrong community z 1 godziny). Używana przez trigger i pokazywana w jego operational data.
+          tags:
+            - tag: component
+              value: snmp
+            - tag: scope
+              value: security
           triggers:
             - uuid: 465e4f08e61f4c2d899ca7d86ce73cb2
-              expression: 'sum(/QNAP QTS by SNMP/qnap.snmp.bad_community,1h)>{$QNAP.SNMP.BADCOMM.MAX}'
+              expression: 'last(/QNAP QTS by SNMP/qnap.snmp.bad_community.1h)>{$QNAP.SNMP.BADCOMM.MAX}'
               name: 'SNMP requests with a wrong community on {HOST.NAME}'
-              opdata: 'Last 5 minutes: {ITEM.LASTVALUE1}'
+              opdata: 'Last hour: {ITEM.LASTVALUE1}'
               priority: WARNING
               description: |
-                EN: The NAS received SNMP requests with a wrong community in the last hour. Find the device or program that asks with an old or wrong community (e.g. a second monitoring system or an old script), and check that SNMP on the NAS is reachable only from trusted networks.
-                PL: NAS dostał w ostatniej godzinie zapytania SNMP ze złym community. Znajdź urządzenie albo program, które odpytuje starym lub złym community (np. drugi system monitoringu albo stary skrypt), i sprawdź, czy SNMP na NAS-ie jest osiągalne tylko z zaufanych sieci.
+                EN: The NAS received SNMP requests with a wrong community in the last hour. Find the device or program that asks with an old or wrong community (e.g. a Zabbix network discovery rule with SNMP checks, a second monitoring system or an old script), and check that SNMP on the NAS is reachable only from trusted networks.
+                PL: NAS dostał w ostatniej godzinie zapytania SNMP ze złym community. Znajdź urządzenie albo program, które odpytuje starym lub złym community (np. regułę network discovery w Zabbixie ze sprawdzeniami SNMP, drugi system monitoringu albo stary skrypt), i sprawdź, czy SNMP na NAS-ie jest osiągalne tylko z zaufanych sieci.
               dependencies:
                 - name: 'No SNMP data collection on {HOST.NAME}'
                   expression: 'max(/QNAP QTS by SNMP/zabbix[host,snmp,available],5m)=0'
               tags:
                 - tag: component
                   value: snmp
+                - tag: scope
+                  value: security
+        - uuid: 585348a7834e45089ad3951a39014e66
+          name: 'Service status: SSH enabled in QTS'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.55062.1.14.5.0
+          key: qnap.ssh.enabled
+          delay: 1h
+          history: 90d
+          trends: '0'
+          description: |
+            EN: Whether the SSH service is enabled in QTS (QTS-MIB sshIsEnabled): 0 = No, 1 = Yes. SSH gives administrator access to the system shell. OID: 1.3.6.1.4.1.55062.1.14.5.0
+            PL: Czy usługa SSH jest włączona w QTS (QTS-MIB sshIsEnabled): 0 = No, 1 = Yes. SSH daje dostęp administratora do powłoki systemu. OID: 1.3.6.1.4.1.55062.1.14.5.0
+          valuemap:
+            name: 'QNAP Service Enabled'
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          tags:
+            - tag: component
+              value: application
+            - tag: scope
+              value: security
+          triggers:
+            - uuid: fc8f129d185e4a3b9e371e9cd886b092
+              expression: 'last(/QNAP QTS by SNMP/qnap.ssh.enabled)=1 and {$QNAP.SSH.CONTROL}=1'
+              name: 'SSH is enabled on {HOST.NAME}'
+              opdata: 'SSH: {ITEM.LASTVALUE1}'
+              priority: WARNING
+              description: |
+                EN: SSH is enabled in QTS and gives administrator access to the system shell. If it is not needed, disable it in QTS (Control Panel - Network & File Services - Telnet / SSH). If SSH is used on purpose, set {$QNAP.SSH.CONTROL} = 0 on the host.
+                PL: SSH jest włączony w QTS i daje dostęp administratora do powłoki systemu. Jeśli nie jest potrzebny, wyłącz go w QTS (Panel sterowania - Usługi sieciowe i plików - Telnet / SSH). Jeśli SSH jest używany celowo, ustaw {$QNAP.SSH.CONTROL} = 0 na hoście.
+              dependencies:
+                - name: 'No SNMP data collection on {HOST.NAME}'
+                  expression: 'max(/QNAP QTS by SNMP/zabbix[host,snmp,available],5m)=0'
+              tags:
+                - tag: component
+                  value: application
+                - tag: scope
+                  value: security
+        - uuid: df2f2bef15134db793ec8bf47647344f
+          name: 'Service status: Telnet enabled in QTS'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.55062.1.14.8.0
+          key: qnap.telnet.enabled
+          delay: 1h
+          history: 90d
+          trends: '0'
+          description: |
+            EN: Whether Telnet is enabled in QTS (QTS-MIB telnetIsEnabled): 0 = No, 1 = Yes. Telnet sends the administrator password unencrypted. OID: 1.3.6.1.4.1.55062.1.14.8.0
+            PL: Czy Telnet jest włączony w QTS (QTS-MIB telnetIsEnabled): 0 = No, 1 = Yes. Telnet wysyła hasło administratora bez szyfrowania. OID: 1.3.6.1.4.1.55062.1.14.8.0
+          valuemap:
+            name: 'QNAP Service Enabled'
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          tags:
+            - tag: component
+              value: application
+            - tag: scope
+              value: security
+          triggers:
+            - uuid: f4cb60c69626405595a74388c45a21b0
+              expression: 'last(/QNAP QTS by SNMP/qnap.telnet.enabled)=1 and {$QNAP.TELNET.CONTROL}=1'
+              name: 'Telnet is enabled on {HOST.NAME}'
+              opdata: 'Telnet: {ITEM.LASTVALUE1}'
+              priority: HIGH
+              description: |
+                EN: Telnet is enabled in QTS. Telnet sends the administrator login and password unencrypted. Disable it in QTS (Control Panel - Network & File Services - Telnet / SSH) and use SSH. If Telnet is needed, set {$QNAP.TELNET.CONTROL} = 0 on the host.
+                PL: Telnet jest włączony w QTS. Telnet wysyła login i hasło administratora bez szyfrowania. Wyłącz go w QTS (Panel sterowania - Usługi sieciowe i plików - Telnet / SSH) i używaj SSH. Jeśli Telnet jest potrzebny, ustaw {$QNAP.TELNET.CONTROL} = 0 na hoście.
+              dependencies:
+                - name: 'No SNMP data collection on {HOST.NAME}'
+                  expression: 'max(/QNAP QTS by SNMP/zabbix[host,snmp,available],5m)=0'
+              tags:
+                - tag: component
+                  value: application
                 - tag: scope
                   value: security
         - uuid: 9ff51c1337ba4b2281dbfb026feb56a7
@@ -2974,6 +3133,89 @@ zabbix_export:
                   value: storage
                 - tag: scope
                   value: capacity
+        - uuid: ffd9d717f5d448ddaa6a0b6c2da5cd1b
+          name: 'Process Discovery'
+          type: DEPENDENT
+          key: qnap.proc.discovery
+          filter:
+            evaltype: AND
+            conditions:
+              - macro: '{#PROCNAME}'
+                value: '{$QNAP.PROC.NAME.MATCHES}'
+              - macro: '{#PROCNAME}'
+                value: '{$QNAP.PROC.NAME.NOT_MATCHES}'
+                operator: NOT_MATCHES_REGEX
+          enabled_lifetime_type: DISABLE_NEVER
+          description: |
+            EN: Running QTS processes whose name matches {$QNAP.PROC.NAME.MATCHES}, from Processes: Raw data. Only running processes are discovered, so an application that is not installed raises no problem. A process that stops is not disabled; its item gets 0 and the trigger fires. Its item and trigger are deleted 7 days after the process stopped.
+            PL: Uruchomione procesy QTS, których nazwa pasuje do {$QNAP.PROC.NAME.MATCHES}, z Processes: Raw data. Odkrywane są tylko działające procesy, więc niezainstalowana aplikacja nie daje problemu. Proces, który się zatrzyma, nie jest wyłączany; jego item dostaje 0 i włącza się trigger. Item i trigger są usuwane 7 dni po zatrzymaniu procesu.
+          item_prototypes:
+            - uuid: 094922f2b05244469f446ee65228700f
+              name: '{#PROCNAME}: Running instances'
+              type: DEPENDENT
+              key: 'qnap.proc.count["{#PROCNAME}"]'
+              history: 90d
+              description: |
+                EN: Number of running processes named "{#PROCNAME}" in Processes: Raw data. 0 means that the process is not running.
+                PL: Liczba uruchomionych procesów o nazwie "{#PROCNAME}" w Processes: Raw data. 0 oznacza, że proces nie działa.
+              preprocessing:
+                - type: JAVASCRIPT
+                  parameters:
+                    - |
+                      var name = '{#PROCNAME}';
+                      var n = 0;
+                      value.split('\n').forEach(function (line) {
+                          var m = line.match(/ = STRING: "(.*)"\s*$/);
+                          if (m && m[1] === name) n++;
+                      });
+                      return n;
+                - type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 1h
+              master_item:
+                key: qnap.proc.walk
+              tags:
+                - tag: component
+                  value: application
+                - tag: scope
+                  value: availability
+              trigger_prototypes:
+                - uuid: f39059836a6148ce9c20f0d8d3020307
+                  expression: 'last(/QNAP QTS by SNMP/qnap.proc.count["{#PROCNAME}"])=0'
+                  name: 'Process {#PROCNAME} is not running on {HOST.NAME}'
+                  opdata: 'Running instances: {ITEM.LASTVALUE1}'
+                  priority: AVERAGE
+                  description: |
+                    EN: The QTS process {#PROCNAME} was running before and is not running now. The service or application may have stopped or crashed. Check the application in QTS (App Center, Control Panel or the application itself). If the application was removed on purpose, close the problem; the item and the trigger are deleted after 7 days.
+                    PL: Proces QTS {#PROCNAME} wcześniej działał, a teraz nie działa. Usługa albo aplikacja mogła się zatrzymać lub ulec awarii. Sprawdź aplikację w QTS (App Center, Panel sterowania albo samą aplikację). Jeśli aplikacja została usunięta celowo, zamknij problem; item i trigger zostaną usunięte po 7 dniach.
+                  manual_close: 'YES'
+                  dependencies:
+                    - name: 'No SNMP data collection on {HOST.NAME}'
+                      expression: 'max(/QNAP QTS by SNMP/zabbix[host,snmp,available],5m)=0'
+                  tags:
+                    - tag: component
+                      value: application
+                    - tag: scope
+                      value: availability
+          master_item:
+            key: qnap.proc.walk
+          lld_macro_paths:
+            - lld_macro: '{#PROCNAME}'
+              path: $.name
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - |
+                  var seen = {};
+                  var out = [];
+                  value.split('\n').forEach(function (line) {
+                      var m = line.match(/ = STRING: "(.*)"\s*$/);
+                      if (m && !seen[m[1]]) {
+                          seen[m[1]] = true;
+                          out.push({name: m[1]});
+                      }
+                  });
+                  return JSON.stringify(out);
         - uuid: d5bb029f6f0e42abb8180eb82204d754
           name: 'RAID Group Discovery'
           type: SNMP_AGENT
@@ -3875,12 +4117,27 @@ zabbix_export:
         - macro: '{$QNAP.DRIVE.ENC.USB}'
           value: ^33$
           description: 'EN: Regex of QNAP enclosure IDs treated as USB by USB Drive Hardware Discovery (33 = USB on QTS 5.2). PL: Regex ID jednostek QNAP traktowanych jako USB przez USB Drive Hardware Discovery (33 = USB w QTS 5.2).'
+        - macro: '{$QNAP.FTP.CONTROL}'
+          value: '1'
+          description: 'EN: Alert when FTP without encryption or anonymous FTP is enabled in QTS: 1 = yes, 0 = no. Set 0 on the host if it is used on purpose. PL: Alarm, gdy w QTS jest włączony FTP bez szyfrowania albo anonimowy FTP: 1 = tak, 0 = nie. Ustaw 0 na hoście, jeśli jest używany celowo.'
         - macro: '{$QNAP.NFS.CONTROL}'
           value: '1'
           description: 'EN: Alert when the NFS service (TCP port 2049) is down: 1 = yes, 0 = no. Set 0 on the host if NFS is not used. PL: Alarm, gdy usługa NFS (port TCP 2049) nie działa: 1 = tak, 0 = nie. Ustaw 0 na hoście, jeśli NFS nie jest używany.'
+        - macro: '{$QNAP.PROC.NAME.MATCHES}'
+          value: '^(RTRR|dataBackupd|qsyncsrvd|mysqld|smbd|upsd|Plex Media Serv)$'
+          description: 'EN: Regular expression: names of QTS processes to monitor (as in hrSWRunName, max. 15 characters). PL: Wyrażenie regularne: nazwy monitorowanych procesów QTS (jak w hrSWRunName, maks. 15 znaków).'
+        - macro: '{$QNAP.PROC.NAME.NOT_MATCHES}'
+          value: CHANGE_IF_NEEDED
+          description: 'EN: Regular expression: names of QTS processes to skip. PL: Wyrażenie regularne: pomijane nazwy procesów QTS.'
         - macro: '{$QNAP.SNMP.BADCOMM.MAX}'
           value: '0'
           description: 'EN: Number of SNMP requests with a wrong community within 1 hour above which a warning is raised. PL: Liczba zapytań SNMP ze złym community w ciągu godziny, powyżej której pojawia się ostrzeżenie.'
+        - macro: '{$QNAP.SSH.CONTROL}'
+          value: '1'
+          description: 'EN: Alert when SSH is enabled in QTS: 1 = yes, 0 = no. Set 0 on the host if SSH is used on purpose. PL: Alarm, gdy SSH jest włączony w QTS: 1 = tak, 0 = nie. Ustaw 0 na hoście, jeśli SSH jest używany celowo.'
+        - macro: '{$QNAP.TELNET.CONTROL}'
+          value: '1'
+          description: 'EN: Alert when Telnet is enabled in QTS: 1 = yes, 0 = no. PL: Alarm, gdy Telnet jest włączony w QTS: 1 = tak, 0 = nie.'
         - macro: '{$QNAP.UPS.CONTROL}'
           value: '1'
           description: 'EN: Alert when the NAS does not detect its UPS: 1 = yes, 0 = no. Set 0 on the host if the NAS has no UPS. PL: Alarm, gdy NAS nie wykrywa swojego UPS-a: 1 = tak, 0 = nie. Ustaw 0 na hoście, jeśli NAS nie ma UPS-a.'
@@ -3946,7 +4203,7 @@ zabbix_export:
                       value: '14'
                     - type: INTEGER
                       name: desc_size
-                      value: '12'
+                      value: '10'
                     - type: ITEM
                       name: itemid.0
                       value:
@@ -3963,7 +4220,7 @@ zabbix_export:
                       value: '3'
                     - type: INTEGER
                       name: time_size
-                      value: '12'
+                      value: '10'
                     - type: INTEGER
                       name: value_size
                       value: '16'
@@ -4197,7 +4454,7 @@ zabbix_export:
                       value: '12'
                     - type: INTEGER
                       name: desc_size
-                      value: '12'
+                      value: '10'
                     - type: ITEM
                       name: itemid.0
                       value:
@@ -4214,7 +4471,7 @@ zabbix_export:
                       value: '3'
                     - type: INTEGER
                       name: time_size
-                      value: '12'
+                      value: '10'
                     - type: INTEGER
                       name: value_size
                       value: '16'
@@ -4404,7 +4661,7 @@ zabbix_export:
                       value: '8'
                     - type: INTEGER
                       name: desc_size
-                      value: '12'
+                      value: '10'
                     - type: ITEM
                       name: itemid.0
                       value:
@@ -4433,7 +4690,7 @@ zabbix_export:
                       value: '2'
                     - type: INTEGER
                       name: time_size
-                      value: '12'
+                      value: '10'
                     - type: INTEGER
                       name: value_size
                       value: '16'
@@ -4516,7 +4773,7 @@ zabbix_export:
                       value: '8'
                     - type: INTEGER
                       name: desc_size
-                      value: '12'
+                      value: '10'
                     - type: ITEM
                       name: itemid.0
                       value:
@@ -4533,7 +4790,7 @@ zabbix_export:
                       value: '3'
                     - type: INTEGER
                       name: time_size
-                      value: '12'
+                      value: '10'
                     - type: INTEGER
                       name: value_size
                       value: '16'
@@ -4612,7 +4869,7 @@ zabbix_export:
                       value: '10'
                     - type: INTEGER
                       name: desc_size
-                      value: '12'
+                      value: '10'
                     - type: ITEM
                       name: itemid.0
                       value:
@@ -4748,7 +5005,7 @@ zabbix_export:
                       value: '10'
                     - type: INTEGER
                       name: desc_size
-                      value: '12'
+                      value: '10'
                     - type: ITEM
                       name: itemid.0
                       value:
@@ -5555,6 +5812,9 @@ zabbix_export:
                       name: decimal_places
                       value: '0'
                     - type: INTEGER
+                      name: decimal_size
+                      value: '14'
+                    - type: INTEGER
                       name: desc_size
                       value: '10'
                     - type: ITEM
@@ -5595,6 +5855,12 @@ zabbix_export:
                     - type: STRING
                       name: thresholds.1.threshold
                       value: '1'
+                    - type: INTEGER
+                      name: time_size
+                      value: '10'
+                    - type: INTEGER
+                      name: value_size
+                      value: '30'
                 - type: item
                   name: 'ICMP loss'
                   x: '36'
@@ -5606,6 +5872,12 @@ zabbix_export:
                     - type: INTEGER
                       name: decimal_places
                       value: '0'
+                    - type: INTEGER
+                      name: decimal_size
+                      value: '14'
+                    - type: INTEGER
+                      name: desc_size
+                      value: '10'
                     - type: ITEM
                       name: itemid.0
                       value:
@@ -5641,6 +5913,12 @@ zabbix_export:
                     - type: STRING
                       name: thresholds.2.threshold
                       value: '20'
+                    - type: INTEGER
+                      name: time_size
+                      value: '10'
+                    - type: INTEGER
+                      name: value_size
+                      value: '30'
                 - type: item
                   x: '54'
                   width: '18'
@@ -5650,6 +5928,9 @@ zabbix_export:
                     - type: INTEGER
                       name: decimal_places
                       value: '0'
+                    - type: INTEGER
+                      name: decimal_size
+                      value: '14'
                     - type: INTEGER
                       name: desc_size
                       value: '10'
@@ -5691,6 +5972,12 @@ zabbix_export:
                     - type: STRING
                       name: thresholds.1.threshold
                       value: '1'
+                    - type: INTEGER
+                      name: time_size
+                      value: '10'
+                    - type: INTEGER
+                      name: value_size
+                      value: '30'
             - name: 'Hardware Health'
               widgets:
                 - type: svggraph
@@ -5891,7 +6178,7 @@ zabbix_export:
                       value: '3'
                     - type: INTEGER
                       name: time_size
-                      value: '12'
+                      value: '10'
                     - type: INTEGER
                       name: units_bold
                       value: '0'
@@ -5916,7 +6203,7 @@ zabbix_export:
                       value: '0'
                     - type: INTEGER
                       name: desc_size
-                      value: '12'
+                      value: '10'
                     - type: ITEM
                       name: itemid.0
                       value:
@@ -5988,7 +6275,7 @@ zabbix_export:
                       value: 'Battery warning level'
                     - type: INTEGER
                       name: desc_size
-                      value: '12'
+                      value: '10'
                     - type: ITEM
                       name: itemid.0
                       value:
@@ -6050,7 +6337,7 @@ zabbix_export:
                       value: '1'
                     - type: INTEGER
                       name: time_size
-                      value: '12'
+                      value: '10'
                     - type: INTEGER
                       name: units_bold
                       value: '0'
@@ -6076,7 +6363,7 @@ zabbix_export:
                       value: '0'
                     - type: INTEGER
                       name: desc_size
-                      value: '12'
+                      value: '10'
                     - type: ITEM
                       name: itemid.0
                       value:
@@ -6197,7 +6484,7 @@ zabbix_export:
                       value: '3'
                     - type: INTEGER
                       name: time_size
-                      value: '12'
+                      value: '10'
                     - type: INTEGER
                       name: units_bold
                       value: '0'
@@ -6301,7 +6588,7 @@ zabbix_export:
                       value: '3'
                     - type: INTEGER
                       name: time_size
-                      value: '12'
+                      value: '10'
                     - type: INTEGER
                       name: units_bold
                       value: '0'
@@ -6340,7 +6627,7 @@ zabbix_export:
                       value: '3'
                     - type: INTEGER
                       name: time_size
-                      value: '12'
+                      value: '10'
                     - type: INTEGER
                       name: units_bold
                       value: '0'
@@ -6350,6 +6637,432 @@ zabbix_export:
                     - type: INTEGER
                       name: value_size
                       value: '16'
+            - name: Services
+              widgets:
+                - type: item
+                  name: 'Running VMs'
+                  width: '14'
+                  height: '3'
+                  hide_header: 'YES'
+                  fields:
+                    - type: INTEGER
+                      name: decimal_places
+                      value: '0'
+                    - type: INTEGER
+                      name: decimal_size
+                      value: '14'
+                    - type: STRING
+                      name: description
+                      value: 'Running VMs'
+                    - type: INTEGER
+                      name: desc_size
+                      value: '12'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: 'QNAP QTS by SNMP'
+                        key: qnap.vm.running
+                    - type: INTEGER
+                      name: show.0
+                      value: '1'
+                    - type: INTEGER
+                      name: show.1
+                      value: '2'
+                    - type: INTEGER
+                      name: units_bold
+                      value: '0'
+                    - type: INTEGER
+                      name: units_show
+                      value: '0'
+                    - type: INTEGER
+                      name: value_size
+                      value: '35'
+                - type: honeycomb
+                  name: Processes
+                  'y': '3'
+                  width: '35'
+                  height: '7'
+                  fields:
+                    - type: STRING
+                      name: items.0
+                      value: '*: Running instances'
+                    - type: STRING
+                      name: primary_label
+                      value: '{ITEM.NAME}'
+                    - type: STRING
+                      name: reference
+                      value: DHNBN
+                    - type: INTEGER
+                      name: secondary_label_decimal_places
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: E53935
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: 43A047
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '1'
+                - type: svggraph
+                  name: 'SNMP wrong community'
+                  'y': '10'
+                  width: '35'
+                  height: '5'
+                  fields:
+                    - type: STRING
+                      name: ds.0.color
+                      value: E53935
+                    - type: STRING
+                      name: ds.0.data_set_label
+                      value: 'Per hour'
+                    - type: STRING
+                      name: ds.0.items.0
+                      value: 'SNMP: Requests with wrong community per hour'
+                    - type: INTEGER
+                      name: ds.0.type
+                      value: '3'
+                    - type: INTEGER
+                      name: legend_statistic
+                      value: '1'
+                    - type: STRING
+                      name: reference
+                      value: LRNMA
+                    - type: INTEGER
+                      name: righty
+                      value: '0'
+                    - type: INTEGER
+                      name: show_problems
+                      value: '1'
+                - type: item
+                  name: 'Running containers'
+                  x: '14'
+                  width: '14'
+                  height: '3'
+                  hide_header: 'YES'
+                  fields:
+                    - type: INTEGER
+                      name: decimal_places
+                      value: '0'
+                    - type: INTEGER
+                      name: decimal_size
+                      value: '14'
+                    - type: STRING
+                      name: description
+                      value: 'Running containers'
+                    - type: INTEGER
+                      name: desc_size
+                      value: '12'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: 'QNAP QTS by SNMP'
+                        key: qnap.container.running
+                    - type: INTEGER
+                      name: show.0
+                      value: '1'
+                    - type: INTEGER
+                      name: show.1
+                      value: '2'
+                    - type: INTEGER
+                      name: units_bold
+                      value: '0'
+                    - type: INTEGER
+                      name: units_show
+                      value: '0'
+                    - type: INTEGER
+                      name: value_size
+                      value: '35'
+                - type: item
+                  name: 'SNMP wrong community'
+                  x: '28'
+                  width: '14'
+                  height: '3'
+                  hide_header: 'YES'
+                  fields:
+                    - type: INTEGER
+                      name: decimal_places
+                      value: '0'
+                    - type: INTEGER
+                      name: decimal_size
+                      value: '14'
+                    - type: STRING
+                      name: description
+                      value: 'Wrong community (1h)'
+                    - type: INTEGER
+                      name: desc_size
+                      value: '12'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: 'QNAP QTS by SNMP'
+                        key: qnap.snmp.bad_community.1h
+                    - type: INTEGER
+                      name: show.0
+                      value: '1'
+                    - type: INTEGER
+                      name: show.1
+                      value: '2'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: 43A047
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: E53935
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '1'
+                    - type: INTEGER
+                      name: units_bold
+                      value: '0'
+                    - type: INTEGER
+                      name: units_show
+                      value: '0'
+                    - type: INTEGER
+                      name: value_size
+                      value: '35'
+                - type: svggraph
+                  name: 'VMs and containers'
+                  x: '35'
+                  'y': '3'
+                  width: '37'
+                  height: '7'
+                  fields:
+                    - type: STRING
+                      name: ds.0.color
+                      value: 1E88E5
+                    - type: STRING
+                      name: ds.0.data_set_label
+                      value: VMs
+                    - type: INTEGER
+                      name: ds.0.fill
+                      value: '0'
+                    - type: STRING
+                      name: ds.0.items.0
+                      value: 'Virtualization: Running VMs'
+                    - type: STRING
+                      name: ds.1.color
+                      value: 43A047
+                    - type: STRING
+                      name: ds.1.data_set_label
+                      value: Containers
+                    - type: INTEGER
+                      name: ds.1.fill
+                      value: '0'
+                    - type: STRING
+                      name: ds.1.items.0
+                      value: 'Containers: Running containers'
+                    - type: INTEGER
+                      name: legend_lines
+                      value: '2'
+                    - type: INTEGER
+                      name: legend_statistic
+                      value: '1'
+                    - type: STRING
+                      name: reference
+                      value: AOUYL
+                    - type: INTEGER
+                      name: righty
+                      value: '0'
+                    - type: INTEGER
+                      name: show_problems
+                      value: '1'
+                - type: problems
+                  name: 'Service problems'
+                  x: '35'
+                  'y': '10'
+                  width: '37'
+                  height: '5'
+                  fields:
+                    - type: INTEGER
+                      name: evaltype
+                      value: '2'
+                    - type: STRING
+                      name: reference
+                      value: AJCDO
+                    - type: INTEGER
+                      name: show
+                      value: '3'
+                    - type: INTEGER
+                      name: show_tags
+                      value: '2'
+                    - type: INTEGER
+                      name: tags.0.operator
+                      value: '1'
+                    - type: STRING
+                      name: tags.0.tag
+                      value: scope
+                    - type: STRING
+                      name: tags.0.value
+                      value: security
+                    - type: INTEGER
+                      name: tags.1.operator
+                      value: '1'
+                    - type: STRING
+                      name: tags.1.tag
+                      value: component
+                    - type: STRING
+                      name: tags.1.value
+                      value: application
+                - type: item
+                  name: Telnet
+                  x: '42'
+                  width: '10'
+                  height: '3'
+                  hide_header: 'YES'
+                  fields:
+                    - type: INTEGER
+                      name: decimal_places
+                      value: '0'
+                    - type: INTEGER
+                      name: decimal_size
+                      value: '14'
+                    - type: STRING
+                      name: description
+                      value: Telnet
+                    - type: INTEGER
+                      name: desc_size
+                      value: '12'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: 'QNAP QTS by SNMP'
+                        key: qnap.telnet.enabled
+                    - type: INTEGER
+                      name: show.0
+                      value: '1'
+                    - type: INTEGER
+                      name: show.1
+                      value: '2'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: 43A047
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: E53935
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '1'
+                    - type: INTEGER
+                      name: units_bold
+                      value: '0'
+                    - type: INTEGER
+                      name: units_show
+                      value: '0'
+                    - type: INTEGER
+                      name: value_size
+                      value: '30'
+                - type: item
+                  name: FTP
+                  x: '52'
+                  width: '10'
+                  height: '3'
+                  hide_header: 'YES'
+                  fields:
+                    - type: INTEGER
+                      name: decimal_places
+                      value: '0'
+                    - type: INTEGER
+                      name: decimal_size
+                      value: '14'
+                    - type: STRING
+                      name: description
+                      value: FTP
+                    - type: INTEGER
+                      name: desc_size
+                      value: '12'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: 'QNAP QTS by SNMP'
+                        key: qnap.ftp.enabled
+                    - type: INTEGER
+                      name: show.0
+                      value: '1'
+                    - type: INTEGER
+                      name: show.1
+                      value: '2'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: 43A047
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: FBC02D
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '1'
+                    - type: INTEGER
+                      name: units_bold
+                      value: '0'
+                    - type: INTEGER
+                      name: units_show
+                      value: '0'
+                    - type: INTEGER
+                      name: value_size
+                      value: '30'
+                - type: item
+                  name: 'FTP without TLS'
+                  x: '62'
+                  width: '10'
+                  height: '3'
+                  hide_header: 'YES'
+                  fields:
+                    - type: INTEGER
+                      name: decimal_places
+                      value: '0'
+                    - type: INTEGER
+                      name: decimal_size
+                      value: '14'
+                    - type: STRING
+                      name: description
+                      value: 'FTP without TLS'
+                    - type: INTEGER
+                      name: desc_size
+                      value: '12'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: 'QNAP QTS by SNMP'
+                        key: qnap.ftp.plain.enabled
+                    - type: INTEGER
+                      name: show.0
+                      value: '1'
+                    - type: INTEGER
+                      name: show.1
+                      value: '2'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: 43A047
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: FBC02D
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '1'
+                    - type: INTEGER
+                      name: units_bold
+                      value: '0'
+                    - type: INTEGER
+                      name: units_show
+                      value: '0'
+                    - type: INTEGER
+                      name: value_size
+                      value: '30'
       valuemaps:
         - uuid: 8d812990dd6d446e91e7a1ffb0594b3d
           name: 'QNAP Disk Status'
@@ -6481,6 +7194,38 @@ zabbix_export:
             - value: '7'
               newvalue: LowerLayerDown
   triggers:
+    - uuid: 7805f588cace4cf79cabbe7639b3f807
+      expression: 'last(/QNAP QTS by SNMP/qnap.ftp.enabled)=1 and last(/QNAP QTS by SNMP/qnap.ftp.anonymous.enabled)=1 and {$QNAP.FTP.CONTROL}=1'
+      name: 'Anonymous FTP access is enabled on {HOST.NAME}'
+      opdata: 'FTP: {ITEM.LASTVALUE1}, anonymous: {ITEM.LASTVALUE2}'
+      priority: HIGH
+      description: |
+        EN: The FTP service is enabled in QTS with anonymous access, so anyone who reaches the NAS can log in without a password. Disable anonymous access in QTS (Control Panel - Network & File Services - FTP). If it is used on purpose, set {$QNAP.FTP.CONTROL} = 0 on the host.
+        PL: Usługa FTP jest włączona w QTS z dostępem anonimowym, więc każdy, kto dosięgnie NAS-a, może się zalogować bez hasła. Wyłącz dostęp anonimowy w QTS (Panel sterowania - Usługi sieciowe i plików - FTP). Jeśli jest używany celowo, ustaw {$QNAP.FTP.CONTROL} = 0 na hoście.
+      dependencies:
+        - name: 'No SNMP data collection on {HOST.NAME}'
+          expression: 'max(/QNAP QTS by SNMP/zabbix[host,snmp,available],5m)=0'
+      tags:
+        - tag: component
+          value: application
+        - tag: scope
+          value: security
+    - uuid: a227507c79484bf786b67fb5ce6c295a
+      expression: 'last(/QNAP QTS by SNMP/qnap.ftp.enabled)=1 and last(/QNAP QTS by SNMP/qnap.ftp.plain.enabled)=1 and {$QNAP.FTP.CONTROL}=1'
+      name: 'FTP without encryption is enabled on {HOST.NAME}'
+      opdata: 'FTP: {ITEM.LASTVALUE1}, without TLS: {ITEM.LASTVALUE2}'
+      priority: WARNING
+      description: |
+        EN: The FTP service is enabled in QTS and allows standard FTP without TLS, so logins and data are sent unencrypted. Allow only FTP with SSL/TLS in QTS (Control Panel - Network & File Services - FTP) or disable FTP. If it is used on purpose, set {$QNAP.FTP.CONTROL} = 0 on the host.
+        PL: Usługa FTP jest włączona w QTS i dopuszcza zwykły FTP bez TLS, więc loginy i dane idą bez szyfrowania. Zezwól w QTS tylko na FTP z SSL/TLS (Panel sterowania - Usługi sieciowe i plików - FTP) albo wyłącz FTP. Jeśli jest używany celowo, ustaw {$QNAP.FTP.CONTROL} = 0 na hoście.
+      dependencies:
+        - name: 'No SNMP data collection on {HOST.NAME}'
+          expression: 'max(/QNAP QTS by SNMP/zabbix[host,snmp,available],5m)=0'
+      tags:
+        - tag: component
+          value: application
+        - tag: scope
+          value: security
     - uuid: 9d13dfccfe574f6f9fd9b3d58a37756e
       expression: 'max(/QNAP QTS by SNMP/net.tcp.service[tcp,,2049],3m)=0 and last(/QNAP QTS by SNMP/qnap.nfs.enabled)=1 and {$QNAP.NFS.CONTROL}=1'
       name: 'NFS service is down on {HOST.NAME}'

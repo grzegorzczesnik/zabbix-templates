@@ -2,11 +2,22 @@
 
 An optimized, native SNMP template for QNAP NAS devices running QTS (tested on TVS-473e and TS-251 with QTS 5.2; QuTS hero not tested). Until version 4.5.0 it was named *SNMP QNAP TVS-473e*. Designed for production environments: SNMP polling of system health, storage and network, SNMP traps for QTS events, advanced JavaScript preprocessing, context macros and dependency trees to prevent alert fatigue.
 
-**Template version:** 5.2.0 (Release)  
+**Template version:** 5.3.0 (Release)  
 **Requires:** Zabbix 8.0+  
 **Author:** Grzegorz Cześnik (grzegorz@net59.pl)
 
 ---
+
+## ✅ What's New in Version 5.3.0 (vs 5.2.0)
+
+Nothing from 5.2.0 is removed and no item key or tag of 5.2.0 changes; import over 5.2.0 adds elements and a dashboard page and changes the expression of *SNMP requests with a wrong community*. Checked on TVS-473e and TS-251 (QTS 5.2).
+* **Wrong community requests per hour:** new calculated item *SNMP: Requests with wrong community per hour* (sum of the last hour, every 5 minutes). *SNMP requests with a wrong community* now uses it and shows *Last hour: N* in *Operational data* (was *Last 5 minutes*), so the problem shows the number that is compared with `{$QNAP.SNMP.BADCOMM.MAX}`. On TVS-473e the requests came from a Zabbix network discovery rule with SNMP checks and another community; the trigger description now names this case. Tested with the threshold set to -1 on the host: problem raised with *Last hour: 0*, resolved after the macro was removed.
+* **Key QTS processes:** discovery rule *Process Discovery* (dependent on *Processes: Raw data*, no extra SNMP request) with *{process}: Running instances* for every running process whose name matches `{$QNAP.PROC.NAME.MATCHES}` (default `RTRR`, `dataBackupd`, `qsyncsrvd`, `mysqld`, `smbd`, `upsd`, `Plex Media Serv`) and the trigger *Process {process} is not running* (Average, manual close). Only running processes are discovered, so an application that is not installed raises no problem. A process that stops is not disabled: its item gets 0 and the trigger fires; the item is deleted 7 days after the process stopped. Checked: 7 processes on TVS-473e, 4 on TS-251 (`mysqld`, `qsyncsrvd`, `smbd`, `upsd`), counts equal to the process walk. Test: Plex Media Server stopped in App Center → *Process Plex Media Serv is not running* (*Running instances: 0*); started again → resolved. `RTRR` over 7 days: never below 2 processes, up to 4 during replication jobs.
+* **Telnet, FTP and SSH in QTS:** items *Service status: Telnet enabled in QTS*, *FTP enabled in QTS*, *FTP without encryption allowed*, *FTP anonymous access enabled* and *SSH enabled in QTS* (QTS-MIB `14.8`, `14.10`, `14.11`, `14.15`, `14.5`, every hour) and triggers *Telnet is enabled* (High), *FTP without encryption is enabled* (Warning, only while FTP is enabled), *Anonymous FTP access is enabled* (High, only while FTP is enabled) and *SSH is enabled* (Warning). Switched off per host with `{$QNAP.TELNET.CONTROL}`, `{$QNAP.FTP.CONTROL}` and `{$QNAP.SSH.CONTROL}` = 0. Checked against QTS on both NAS: Telnet, FTP and SSH off → 0; standard FTP allowed → 1. Test: SSH enabled in QTS on TVS-473e → *SSH is enabled* raised; disabled → resolved.
+* **Correction to 5.1.0:** QTS 5.2 does return the SSH, Telnet and FTP flags of QTS-MIB – they answer a direct GET (used by Zabbix SNMP items), but are not shown by `snmpwalk`. 5.1.0 listed them as not returned.
+* **Dashboard page *Services*:** tiles for running VMs and containers, wrong community requests in the last hour (red from 1), Telnet (red when on), FTP and FTP without TLS (yellow when on); *Processes* honeycomb (red at 0, green from 1); graphs *VMs and containers* and *SNMP wrong community*; *Service problems* (tag `scope: security` or `component: application`).
+* **Dashboard:** smaller description and time fonts in the item value tiles of *System Overview*, *Network & Services* and *UPS*.
+* **Checked and left out:** "update available" for QTS applications. The *latest version* column of applicationsTable does not follow App Center (QKVM / Virtualization Station: installed and *latest version* 4.2.1.127, while App Center offered 4.2.1.148, also after refreshing App Center); the other application columns and scalars of QTS-MIB return *No Such Object*. No other SNMP source was found.
 
 ## ✅ What's New in Version 5.2.0 (vs 5.1.0)
 
@@ -125,6 +136,12 @@ Versions 3.1.0–3.4.0 were internal work versions and were not published; 4.0.0
 Full list: [CHANGELOG.md](CHANGELOG.md).
 
 ---
+
+## ⬆️ Upgrade notes (5.2.0 → 5.3.0)
+
+* **Import over 5.2.0** with *Create new* and *Update existing*; mark *Template dashboards* to get the *Services* page. Nothing is removed, history is kept.
+* **Process Discovery** creates its items at the next *Processes: Raw data* (up to 5 minutes; *Execute now* on that item). Set `{$QNAP.PROC.NAME.MATCHES}` on the host for the services you use; names are as in `hrSWRunName`, cut to 15 characters (check with `snmpwalk -v2c -c '<COMMUNITY>' <NAS-IP> 1.3.6.1.2.1.25.4.2.1.2`). A planned stop of an application raises *Process … is not running*; close it manually.
+* **Telnet, FTP and SSH:** if a service is enabled in QTS, its problem appears within an hour after the import. Disable the service in QTS, or set `{$QNAP.TELNET.CONTROL}`, `{$QNAP.FTP.CONTROL}` or `{$QNAP.SSH.CONTROL}` = 0 on the host if you use it on purpose.
 
 ## ⬆️ Upgrade notes (5.1.0 → 5.2.0)
 
@@ -296,8 +313,13 @@ Volume, pool and interface macros support context, so you can set thresholds for
 | `{$QNAP.APP.NAME.NOT_MATCHES}` | `CHANGE_IF_NEEDED` | Regular expression: QTS applications to skip by name, e.g. `^(ClamAV\|MalwareRemover)$`. |
 | `{$QNAP.DRIVE.ENC.EXCLUDE}` | `^33$` | Regular expression of QNAP enclosure IDs skipped by *Physical Drive Discovery* (33 = USB on QTS 5.2). |
 | `{$QNAP.DRIVE.ENC.USB}` | `^33$` | Regular expression of QNAP enclosure IDs treated as USB by *USB Drive Hardware Discovery* (33 = USB on QTS 5.2). |
+| `{$QNAP.FTP.CONTROL}` | `1` | Alert when FTP without encryption or anonymous FTP is enabled in QTS (only while FTP is enabled): 1 = yes, 0 = no. Set 0 on the host if it is used on purpose. |
 | `{$QNAP.NFS.CONTROL}` | `1` | Alert when the NFS service (TCP port 2049) is down while QTS reports NFS v2/v3 as enabled: 1 = yes, 0 = no. Since 5.1.0 a NAS with NFS v2/v3 disabled needs no change. |
-| `{$QNAP.SNMP.BADCOMM.MAX}` | `0` | Number of SNMP requests with a wrong community within 1 hour above which *SNMP requests with a wrong community* is raised. |
+| `{$QNAP.PROC.NAME.MATCHES}` | `^(RTRR\|dataBackupd\|qsyncsrvd\|mysqld\|smbd\|upsd\|Plex Media Serv)$` | Regular expression: names of QTS processes to monitor (*Process Discovery*), as in `hrSWRunName`, max. 15 characters. |
+| `{$QNAP.PROC.NAME.NOT_MATCHES}` | `CHANGE_IF_NEEDED` | Regular expression: names of QTS processes to skip. |
+| `{$QNAP.SNMP.BADCOMM.MAX}` | `0` | Number of SNMP requests with a wrong community within 1 hour (*SNMP: Requests with wrong community per hour*) above which *SNMP requests with a wrong community* is raised. |
+| `{$QNAP.SSH.CONTROL}` | `1` | Alert when SSH is enabled in QTS: 1 = yes, 0 = no. Set 0 on the host if SSH is used on purpose. |
+| `{$QNAP.TELNET.CONTROL}` | `1` | Alert when Telnet is enabled in QTS: 1 = yes, 0 = no. |
 | `{$QNAP.UPS.CONTROL}` | `1` | Alert when the NAS does not detect its UPS: 1 = yes, 0 = no. Set 0 on hosts without a UPS. |
 | `{$QNAP.UPS.LOAD.MAX}` | `80` | UPS load (%) that must be exceeded for 15 minutes to raise *High UPS load*; a high load shortens the runtime on battery. |
 | `{$QNAP.WEB.PORT}` | `8080` | TCP port of the QTS web interface, used by the service check and the *Open QTS* link. |
@@ -336,6 +358,7 @@ Volume, pool and interface macros support context, so you can set thresholds for
 * **RAID Group Discovery**: Array status (QTS states mapped to numeric codes), capacity and rebuild progress. *Free space* is disabled by default (QTS reports 0).
 * **Logical Volume Discovery**: Free space, total size (exact bytes from the QTS-MIB volume table `1.3.6.1.4.1.55062.1.10.9.1`; names from the legacy table, same index – verified on 17 volumes) and utilization, volume status (*Status is not Ready*), low free space triggers and fill-up forecast; *Thin volume* (QTS-MIB column 7: *Yes (thin)* / *No (thick or static)*, since 5.1.0).
 * **QTS Application Discovery** (dependent on *QTS applications: Raw data*, every hour): installed version per QTS application, e.g. `App QVPN: Version`, and *Version changed* (Information, manual close). Filter by name with `{$QNAP.APP.NAME.MATCHES}` / `{$QNAP.APP.NAME.NOT_MATCHES}`. Items of an uninstalled application are disabled at once and deleted after 30 days.
+* **Process Discovery** (dependent on *Processes: Raw data*, every 5 minutes): number of running processes per QTS process whose name matches `{$QNAP.PROC.NAME.MATCHES}`, e.g. `smbd: Running instances`, and *Process … is not running* (Average, manual close). Only running processes are discovered; a stopped process is not disabled, so its item gets 0; items are deleted 7 days after the process stopped.
 
 ---
 
@@ -353,7 +376,11 @@ All trigger names end with `on {HOST.NAME}` (omitted below). `{volume}` stands f
 | Template | `UPS is not detected` | Average | availability |  | off with `{$QNAP.UPS.CONTROL}` = 0; depends on *No SNMP data collection* |
 | Template | `UPS battery charge is below the warning level` | High | capacity |  | depends on *UPS is not detected*; not tested on battery |
 | Template | `High UPS load (>{$QNAP.UPS.LOAD.MAX}% for 15m)` | Warning | performance |  | depends on *UPS is not detected* |
-| Template | `SNMP requests with a wrong community` | Warning | security |  | sum over 1 hour > `{$QNAP.SNMP.BADCOMM.MAX}` |
+| Template | `SNMP requests with a wrong community` | Warning | security |  | *Requests with wrong community per hour* > `{$QNAP.SNMP.BADCOMM.MAX}` |
+| Template | `Telnet is enabled` | High | security |  | off with `{$QNAP.TELNET.CONTROL}` = 0 |
+| Template | `FTP without encryption is enabled` | Warning | security |  | only while FTP is enabled; off with `{$QNAP.FTP.CONTROL}` = 0 |
+| Template | `Anonymous FTP access is enabled` | High | security |  | only while FTP is enabled; off with `{$QNAP.FTP.CONTROL}` = 0 |
+| Template | `SSH is enabled` | Warning | security |  | off with `{$QNAP.SSH.CONTROL}` = 0 |
 | Template | `Number of running VMs decreased` | Warning | availability |  | one problem per change, manual close; previous → current number in the event name |
 | Template | `Number of running containers decreased` | Warning | availability |  | one problem per change, manual close; previous → current number in the event name |
 | Template | `QTS web interface is down` | Average | availability |  |  |
@@ -413,6 +440,7 @@ All trigger names end with `on {HOST.NAME}` (omitted below). `{volume}` stands f
 | Logical Volume | `{volume}: Critically low free space` | High | capacity | ✓ |  |
 | Logical Volume | `{volume}: Low free space` | Warning | capacity | ✓ |  |
 | QTS Application | `App {#APPNAME}: Version changed` | Information | audit | ✓ | one problem per change, manual close; previous → new version in the event name |
+| Process | `Process {#PROCNAME} is not running` | Average | availability |  | manual close; depends on *No SNMP data collection* |
 | Disk Performance | `{volume}: High I/O latency (>{$VOL.LATENCY.WARN:"{#VOLNAME}"} ms for 15m)` | Warning | performance | ✓ |  |
 
 ---
@@ -427,6 +455,7 @@ Built-in multi-page dashboard (slideshow can be started manually):
 * **Network & Services:** interface status, mirrored traffic graph (in above, out below zero), *Interface Health* (speed and errors per port; yellow on any error, red from 2 errors/s), SMB and QTS web availability, ping response time graph and packet loss.
 * **Hardware Health:** CPU and system temperature over time, per-core utilization, fan status and speed.
 * **UPS:** model, connection, status, manufacture date, battery type and warning level; gauges for battery charge and load; graph of battery charge and load with UPS problems marked; UPS problems (tag `component: power`).
+* **Services:** running VMs and containers, wrong community requests in the last hour, Telnet, FTP and FTP without TLS tiles; *Processes* honeycomb (red at 0); graphs of VMs and containers and of wrong community requests; *Service problems* (tag `scope: security` or `component: application`).
 
 ---
 
@@ -500,7 +529,7 @@ Built-in multi-page dashboard (slideshow can be started manually):
 | `eth4` is in SNMP but not monitored | An interface without a port in QTS, always down with speed 0 (TVS-473e) | After adding a NIC, set `{$NET.IF.IFNAME.MATCHES}` = `^eth[0-4]$` on the host |
 | Closed pool or firmware problems show the current value in *Operational data* (e.g. `Status: Ready (0)` next to a resolved *Status is Warning*) | `{ITEM.LASTVALUE1}` is resolved when the list is shown, not when the event happened | Expected; the value at the time of the event is in the item history |
 | *QTS firmware upgrade available* appears or closes up to 1 hour after QTS finds or installs the update | *Firmware: Upgrade available* is polled every hour (on TS-251 the problem closed at the first reading after the firmware update) | *Execute now* on *Firmware: Upgrade available* |
-| No "update available" for QTS applications | The *latest version* column of applicationsTable is not reliable: it never showed a version newer than the installed one, for QVRProServer and QsyncServer it shows an older one | Check updates in App Center |
+| No "update available" for QTS applications | The *latest version* column of applicationsTable is not reliable: it never showed a version newer than the installed one (QKVM: 4.2.1.127 while App Center offered 4.2.1.148), for QVRProServer and for QsyncServer on TS-251 it shows an older one; other application columns and scalars of QTS-MIB return *No Such Object* | Check updates in App Center |
 | Uninstalled applications stay as disabled items for 30 days | *QTS Application Discovery*: *Disable lost resources* = *Immediately*, *Delete lost resources* = 30 days | Expected; the version history is kept for 30 days |
 | Proxmox (or another remote client) cannot use NFS, but *NFS service is down* shows no problem | The check runs from the Zabbix server to TCP port 2049 on the NAS address in the LAN; a remote client may use another path (e.g. the public address and port forwarding), which the template does not see | Check the NFS storage on the client side (e.g. `pvesm status` on Proxmox) |
 | *NFS service is down* shows the port only | `net.tcp.service` checks that TCP port 2049 answers, not the exports or permissions | Expected |
@@ -510,11 +539,18 @@ Built-in multi-page dashboard (slideshow can be started manually):
 | UPS data items have no new values on a NAS without a UPS or with the UPS unplugged | Not tested what QTS-MIB `13.2`–`13.9` return then; preprocessing discards errors and empty values, so the items stay supported without new data | Expected; set `{$QNAP.UPS.CONTROL}` = 0 on a NAS without a UPS |
 | UPS connected over the network (*Network UPS slave*) not tested | Only UPS units on USB were checked | Report the values of `13.1` and `12.20` |
 | `snmpwalk` shows no UPS model, load or battery | QTS-MIB `13.2`–`13.9` answer only a direct GET (checked on both NAS) | Use `snmpget … 1.3.6.1.4.1.55062.1.13.2.0`; Zabbix items use GET |
-| *NFS service is down* does not fire on a NAS that serves NFS v4 only | The flag `nfsV2V3IsEnabled` covers NFS v2/v3; QTS 5.2 does not return the NFS v4 flag (`14.2`) | Limitation; keep NFS v2/v3 enabled or watch *Service status: NFS (file sharing)* |
+| *NFS service is down* does not fire on a NAS that serves NFS v4 only | The flag `nfsV2V3IsEnabled` covers NFS v2/v3; the NFS v4 flag (`14.2`) is not shown by `snmpwalk` and was not checked with a direct GET | Limitation; keep NFS v2/v3 enabled or watch *Service status: NFS (file sharing)* |
 | *Thin volume* of a static volume not verified | No static volume on the test NAS; by the MIB (`volumeThin`: no/yes) a static volume is 0 | Report if a static volume shows *Yes (thin)* |
-| *SNMP requests with a wrong community* does not say who asks | `snmpInBadCommunityNames` is only a counter; the source address is not in SNMP | Check other monitoring systems, scripts and the SNMP access rules of QTS; the NAS firewall log may show the source |
+| *SNMP requests with a wrong community* does not say who asks | `snmpInBadCommunityNames` is only a counter; the source address is not in SNMP | Check Zabbix network discovery rules with SNMP checks (the source on TVS-473e), other monitoring systems, scripts and the SNMP access rules of QTS; the NAS firewall log may show the source |
 | *Number of running VMs decreased* after a restart from inside the VM or a planned stop | The count is taken every 5 minutes from the process list; a restart that takes longer than one check is seen as a stop | Expected; close the problem manually |
 | Containers of another type are not counted | Only `containerd-shim` processes (Docker containers of Container Station) are counted; checked with 2 containers on TVS-473e | Report the process name used by your container type |
+| Process names are cut, e.g. `Plex Media Serv` | `hrSWRunName` holds at most 15 characters (the Linux process name) | Use the cut name in `{$QNAP.PROC.NAME.MATCHES}` |
+| A service that was not running at discovery time is not monitored | *Process Discovery* creates items only for running processes, so an application that is not installed raises no problem | Expected; the item appears within 5 minutes after the process starts |
+| *Process … is not running* stays after an application was removed on purpose | The item of a stopped process is not disabled, so it keeps 0 | Close the problem manually; the item and trigger are deleted after 7 days |
+| The number of running instances changes (e.g. `RTRR` 2–4, `smbd` per client) | Some services start extra processes for jobs or connections | Expected; only 0 raises a problem |
+| `snmpwalk` shows no Telnet, FTP or SSH flags | The QTS-MIB service flags (`14.5`, `14.8`, `14.10`, `14.11`, `14.15`) answer only a direct GET (checked on both NAS) | Use `snmpget … 1.3.6.1.4.1.55062.1.14.5.0`; Zabbix items use GET |
+| *FTP without TLS* tile is yellow while FTP is off | QTS keeps the "standard FTP allowed" flag at 1 when FTP is disabled (both NAS) | Expected; the trigger fires only while FTP is enabled |
+| Telnet, FTP or SSH changes in QTS show up up to 1 hour later | The service items are polled every hour | *Execute now* on the item |
 | VM and container names are not shown | SNMP gives only the process name; parameters contain the VM UUID and the Docker ID (`hrSWRunParameters`) | Per-VM monitoring with a UUID → name macro is planned for a later version |
 | The *UPS* dashboard page does not follow changed thresholds | Gauge thresholds are fixed numbers (battery 50/90 %, load 60/80 %) | After changing `{$QNAP.UPS.LOAD.MAX}`, also change the gauge on *UPS* |
 | *System Component Discovery* items may swap enclosures after an expansion unit is connected | Item keys use the index of the enclosure table (`{#SNMPINDEX}`); not tested – no expansion unit available | After connecting one, compare the enclosure *Serial number* with QTS |
@@ -536,11 +572,22 @@ See [CHANGELOG.md](CHANGELOG.md).
 
 Zoptymalizowany, natywny szablon SNMP dla serwerów NAS firmy QNAP (testowany na modelach TVS-473e oraz TS-251). Zaprojektowany dla środowisk produkcyjnych: odpytywanie SNMP stanu systemu, pamięci masowej i sieci, pułapki SNMP ze zdarzeniami QTS, preprocessing JavaScript, makra z kontekstem oraz drzewa zależności, aby zapobiegać fałszywym alarmom.
 
-**Wersja szablonu:** 5.2.0 (Release)  
+**Wersja szablonu:** 5.3.0 (Release)  
 **Wymagania:** Zabbix 8.0+  
 **Autor:** Grzegorz Cześnik (grzegorz@net59.pl)
 
 ---
+
+## ✅ Co nowego w wersji 5.3.0 (względem 5.2.0)
+
+Nic z 5.2.0 nie jest usuwane, żaden klucz itemu ani tag z 5.2.0 się nie zmienia; import na 5.2.0 dodaje elementy i stronę dashboardu oraz zmienia wyrażenie *SNMP requests with a wrong community*. Sprawdzone na TVS-473e i TS-251 (QTS 5.2).
+* **Złe community w ciągu godziny:** nowy item obliczany *SNMP: Requests with wrong community per hour* (suma z ostatniej godziny, co 5 minut). *SNMP requests with a wrong community* korzysta teraz z niego i pokazuje w *Operational data* *Last hour: N* (było *Last 5 minutes*), więc problem pokazuje liczbę porównywaną z `{$QNAP.SNMP.BADCOMM.MAX}`. Na TVS-473e zapytania wysyłała reguła network discovery Zabbixa z testami SNMP i innym community; opis triggera wymienia teraz ten przypadek. Test z progiem -1 na hoście: problem z *Last hour: 0*, zamknięty po usunięciu makra.
+* **Kluczowe procesy QTS:** reguła *Process Discovery* (zależna od *Processes: Raw data*, bez dodatkowego zapytania SNMP) z *{proces}: Running instances* dla każdego uruchomionego procesu, którego nazwa pasuje do `{$QNAP.PROC.NAME.MATCHES}` (domyślnie `RTRR`, `dataBackupd`, `qsyncsrvd`, `mysqld`, `smbd`, `upsd`, `Plex Media Serv`), i triggerem *Process {proces} is not running* (Average, zamykany ręcznie). Odkrywane są tylko działające procesy, więc niezainstalowana aplikacja nie daje problemu. Proces, który się zatrzyma, nie jest wyłączany: jego item dostaje 0 i włącza się trigger; item jest usuwany 7 dni po zatrzymaniu procesu. Sprawdzone: 7 procesów na TVS-473e, 4 na TS-251 (`mysqld`, `qsyncsrvd`, `smbd`, `upsd`), liczby zgodne z walkiem procesów. Test: Plex Media Server zatrzymany w App Center → *Process Plex Media Serv is not running* (*Running instances: 0*); uruchomiony ponownie → zamknięty. `RTRR` przez 7 dni: nigdy mniej niż 2 procesy, do 4 podczas zadań replikacji.
+* **Telnet, FTP i SSH w QTS:** itemy *Service status: Telnet enabled in QTS*, *FTP enabled in QTS*, *FTP without encryption allowed*, *FTP anonymous access enabled* i *SSH enabled in QTS* (QTS-MIB `14.8`, `14.10`, `14.11`, `14.15`, `14.5`, co godzinę) oraz triggery *Telnet is enabled* (High), *FTP without encryption is enabled* (Warning, tylko przy włączonym FTP), *Anonymous FTP access is enabled* (High, tylko przy włączonym FTP) i *SSH is enabled* (Warning). Wyłączane na hoście makrami `{$QNAP.TELNET.CONTROL}`, `{$QNAP.FTP.CONTROL}` i `{$QNAP.SSH.CONTROL}` = 0. Sprawdzone z QTS na obu NAS-ach: Telnet, FTP i SSH wyłączone → 0; dozwolony zwykły FTP → 1. Test: włączony SSH w QTS na TVS-473e → *SSH is enabled*; wyłączony → zamknięty.
+* **Poprawka do 5.1.0:** QTS 5.2 zwraca flagi SSH, Telnet i FTP z QTS-MIB – odpowiadają na bezpośredni GET (którego używają itemy SNMP Zabbixa), ale `snmpwalk` ich nie pokazuje. W 5.1.0 były opisane jako niezwracane.
+* **Strona dashboardu *Services*:** kafelki uruchomionych VM i kontenerów, zapytań ze złym community w ostatniej godzinie (czerwony od 1), Telnetu (czerwony, gdy włączony), FTP i FTP bez TLS (żółte, gdy włączone); honeycomb *Processes* (czerwony przy 0, zielony od 1); wykresy *VMs and containers* i *SNMP wrong community*; *Service problems* (tag `scope: security` albo `component: application`).
+* **Dashboard:** mniejsza czcionka opisu i czasu w kafelkach item value na stronach *System Overview*, *Network & Services* i *UPS*.
+* **Sprawdzone i pominięte:** „dostępna aktualizacja” aplikacji QTS. Kolumna *latest version* tabeli applicationsTable nie nadąża za App Center (QKVM / Virtualization Station: zainstalowana i *latest version* 4.2.1.127, a App Center proponował 4.2.1.148, także po odświeżeniu App Center); pozostałe kolumny i skalary aplikacji w QTS-MIB zwracają *No Such Object*. Innego źródła w SNMP nie znaleziono.
 
 ## ✅ Co nowego w wersji 5.2.0 (względem 5.1.0)
 
@@ -659,6 +706,12 @@ Wersje 3.1.0–3.4.0 były wewnętrznymi wersjami roboczymi i nie zostały opubl
 Pełna lista: [CHANGELOG.md](CHANGELOG.md).
 
 ---
+
+## ⬆️ Uwagi do aktualizacji (5.2.0 → 5.3.0)
+
+* **Import na 5.2.0** z *Create new* i *Update existing*; zaznacz *Template dashboards*, aby dostać stronę *Services*. Nic nie znika, historia zostaje.
+* **Process Discovery** tworzy itemy przy następnym odczycie *Processes: Raw data* (do 5 minut; *Execute now* na tym itemie). Ustaw na hoście `{$QNAP.PROC.NAME.MATCHES}` dla usług, których używasz; nazwy są takie jak w `hrSWRunName`, obcięte do 15 znaków (sprawdź: `snmpwalk -v2c -c '<COMMUNITY>' <NAS-IP> 1.3.6.1.2.1.25.4.2.1.2`). Planowe zatrzymanie aplikacji daje *Process … is not running*; zamknij problem ręcznie.
+* **Telnet, FTP i SSH:** jeśli usługa jest włączona w QTS, jej problem pojawi się w ciągu godziny po imporcie. Wyłącz usługę w QTS albo ustaw na hoście `{$QNAP.TELNET.CONTROL}`, `{$QNAP.FTP.CONTROL}` lub `{$QNAP.SSH.CONTROL}` = 0, jeśli używasz jej celowo.
 
 ## ⬆️ Uwagi do aktualizacji (5.1.0 → 5.2.0)
 
@@ -830,8 +883,13 @@ Makra dla wolumenów, pul i interfejsów obsługują kontekst, więc próg dla p
 | `{$QNAP.APP.NAME.NOT_MATCHES}` | `CHANGE_IF_NEEDED` | Wyrażenie regularne: aplikacje QTS pomijane po nazwie, np. `^(ClamAV\|MalwareRemover)$`. |
 | `{$QNAP.DRIVE.ENC.EXCLUDE}` | `^33$` | Wyrażenie regularne ID jednostek QNAP pomijanych przez *Physical Drive Discovery* (33 = USB w QTS 5.2). |
 | `{$QNAP.DRIVE.ENC.USB}` | `^33$` | Wyrażenie regularne ID jednostek QNAP traktowanych jako USB przez *USB Drive Hardware Discovery* (33 = USB w QTS 5.2). |
+| `{$QNAP.FTP.CONTROL}` | `1` | Alarm, gdy w QTS jest włączony FTP bez szyfrowania albo anonimowy FTP (tylko przy włączonym FTP): 1 = tak, 0 = nie. Ustaw 0 na hoście, jeśli jest używany celowo. |
 | `{$QNAP.NFS.CONTROL}` | `1` | Alarm, gdy usługa NFS (port TCP 2049) nie działa, a QTS podaje, że NFS v2/v3 jest włączony: 1 = tak, 0 = nie. Od 5.1.0 NAS z wyłączonym NFS v2/v3 nie wymaga zmiany. |
-| `{$QNAP.SNMP.BADCOMM.MAX}` | `0` | Liczba zapytań SNMP ze złym community w ciągu godziny, powyżej której powstaje *SNMP requests with a wrong community*. |
+| `{$QNAP.PROC.NAME.MATCHES}` | `^(RTRR\|dataBackupd\|qsyncsrvd\|mysqld\|smbd\|upsd\|Plex Media Serv)$` | Wyrażenie regularne: nazwy monitorowanych procesów QTS (*Process Discovery*), jak w `hrSWRunName`, maks. 15 znaków. |
+| `{$QNAP.PROC.NAME.NOT_MATCHES}` | `CHANGE_IF_NEEDED` | Wyrażenie regularne: pomijane nazwy procesów QTS. |
+| `{$QNAP.SNMP.BADCOMM.MAX}` | `0` | Liczba zapytań SNMP ze złym community w ciągu godziny (*SNMP: Requests with wrong community per hour*), powyżej której powstaje *SNMP requests with a wrong community*. |
+| `{$QNAP.SSH.CONTROL}` | `1` | Alarm, gdy SSH jest włączony w QTS: 1 = tak, 0 = nie. Ustaw 0 na hoście, jeśli SSH jest używany celowo. |
+| `{$QNAP.TELNET.CONTROL}` | `1` | Alarm, gdy Telnet jest włączony w QTS: 1 = tak, 0 = nie. |
 | `{$QNAP.UPS.CONTROL}` | `1` | Alarm, gdy NAS nie wykrywa swojego UPS-a: 1 = tak, 0 = nie. Ustaw 0 na hostach bez UPS-a. |
 | `{$QNAP.UPS.LOAD.MAX}` | `80` | Obciążenie UPS-a (%), które musi być przekroczone przez 15 minut, żeby pojawił się *High UPS load*; wysokie obciążenie skraca czas pracy na baterii. |
 | `{$QNAP.WEB.PORT}` | `8080` | Port TCP interfejsu WWW QTS, używany do sprawdzenia usługi i w linku *Open QTS*. |
@@ -870,6 +928,7 @@ Makra dla wolumenów, pul i interfejsów obsługują kontekst, więc próg dla p
 * **RAID Group Discovery**: status macierzy (stany QTS zamienione na kody liczbowe), pojemność i postęp odbudowy. *Free space* domyślnie wyłączony (QTS raportuje 0).
 * **Logical Volume Discovery**: wolne miejsce, rozmiar całkowity (dokładne bajty z tabeli wolumenów QTS-MIB `1.3.6.1.4.1.55062.1.10.9.1`; nazwy ze starszej tabeli, ten sam indeks – sprawdzone na 17 wolumenach) i zajętość, status wolumenu (*Status is not Ready*), triggery małej ilości wolnego miejsca i prognoza zapełnienia; *Thin volume* (QTS-MIB kolumna 7: *Yes (thin)* / *No (thick or static)*, od 5.1.0).
 * **QTS Application Discovery** (zależna od *QTS applications: Raw data*, co godzinę): zainstalowana wersja każdej aplikacji QTS, np. `App QVPN: Version`, i *Version changed* (Information, zamykany ręcznie). Filtr po nazwie: `{$QNAP.APP.NAME.MATCHES}` / `{$QNAP.APP.NAME.NOT_MATCHES}`. Itemy odinstalowanej aplikacji są od razu wyłączane i usuwane po 30 dniach.
+* **Process Discovery** (zależna od *Processes: Raw data*, co 5 minut): liczba uruchomionych procesów dla każdego procesu QTS, którego nazwa pasuje do `{$QNAP.PROC.NAME.MATCHES}`, np. `smbd: Running instances`, i *Process … is not running* (Average, zamykany ręcznie). Odkrywane są tylko działające procesy; zatrzymany proces nie jest wyłączany, więc jego item dostaje 0; itemy są usuwane 7 dni po zatrzymaniu procesu.
 
 ---
 
@@ -887,7 +946,11 @@ Wszystkie nazwy triggerów kończą się na `on {HOST.NAME}` (pominięte poniże
 | Template | `UPS is not detected` | Average | availability |  | wyłączany `{$QNAP.UPS.CONTROL}` = 0; zależy od *No SNMP data collection* |
 | Template | `UPS battery charge is below the warning level` | High | capacity |  | zależy od *UPS is not detected*; niesprawdzony przy pracy na baterii |
 | Template | `High UPS load (>{$QNAP.UPS.LOAD.MAX}% for 15m)` | Warning | performance |  | zależy od *UPS is not detected* |
-| Template | `SNMP requests with a wrong community` | Warning | security |  | suma z godziny > `{$QNAP.SNMP.BADCOMM.MAX}` |
+| Template | `SNMP requests with a wrong community` | Warning | security |  | *Requests with wrong community per hour* > `{$QNAP.SNMP.BADCOMM.MAX}` |
+| Template | `Telnet is enabled` | High | security |  | wyłączany `{$QNAP.TELNET.CONTROL}` = 0 |
+| Template | `FTP without encryption is enabled` | Warning | security |  | tylko przy włączonym FTP; wyłączany `{$QNAP.FTP.CONTROL}` = 0 |
+| Template | `Anonymous FTP access is enabled` | High | security |  | tylko przy włączonym FTP; wyłączany `{$QNAP.FTP.CONTROL}` = 0 |
+| Template | `SSH is enabled` | Warning | security |  | wyłączany `{$QNAP.SSH.CONTROL}` = 0 |
 | Template | `Number of running VMs decreased` | Warning | availability |  | jeden problem na zmianę, zamykany ręcznie; poprzednia → obecna liczba w nazwie zdarzenia |
 | Template | `Number of running containers decreased` | Warning | availability |  | jeden problem na zmianę, zamykany ręcznie; poprzednia → obecna liczba w nazwie zdarzenia |
 | Template | `QTS web interface is down` | Average | availability |  |  |
@@ -947,6 +1010,7 @@ Wszystkie nazwy triggerów kończą się na `on {HOST.NAME}` (pominięte poniże
 | Logical Volume | `{volume}: Critically low free space` | High | capacity | ✓ |  |
 | Logical Volume | `{volume}: Low free space` | Warning | capacity | ✓ |  |
 | QTS Application | `App {#APPNAME}: Version changed` | Information | audit | ✓ | jeden problem na zmianę, zamykany ręcznie; poprzednia → nowa wersja w nazwie zdarzenia |
+| Process | `Process {#PROCNAME} is not running` | Average | availability |  | zamykany ręcznie; zależy od *No SNMP data collection* |
 | Disk Performance | `{volume}: High I/O latency (>{$VOL.LATENCY.WARN:"{#VOLNAME}"} ms for 15m)` | Warning | performance | ✓ |  |
 
 ---
@@ -961,6 +1025,7 @@ Wbudowany, wielostronicowy dashboard (pokaz slajdów można włączyć ręcznie)
 * **Network & Services:** status interfejsów, lustrzany wykres ruchu (przychodzący nad zerem, wychodzący pod zerem), *Interface Health* (prędkość i błędy każdego portu; żółty przy każdym błędzie, czerwony od 2 błędów/s), dostępność SMB i WWW QTS, wykres czasu odpowiedzi pingu i strata pakietów.
 * **Hardware Health:** temperatura CPU i systemu w czasie, obciążenie rdzeni, status i prędkość wentylatorów.
 * **UPS:** model, połączenie, status, data produkcji, typ baterii i próg ostrzeżenia; wskaźniki naładowania baterii i obciążenia; wykres naładowania i obciążenia z zaznaczonymi problemami UPS; problemy UPS (tag `component: power`).
+* **Services:** kafelki uruchomionych VM i kontenerów, zapytań ze złym community w ostatniej godzinie, Telnetu, FTP i FTP bez TLS; honeycomb *Processes* (czerwony przy 0); wykresy VM i kontenerów oraz zapytań ze złym community; *Service problems* (tag `scope: security` albo `component: application`).
 
 ---
 
@@ -1034,7 +1099,7 @@ Wbudowany, wielostronicowy dashboard (pokaz slajdów można włączyć ręcznie)
 | `eth4` jest w SNMP, ale nie jest monitorowany | Interfejs bez gniazda w QTS, stale down, prędkość 0 (TVS-473e) | Po dodaniu karty sieciowej ustaw na hoście `{$NET.IF.IFNAME.MATCHES}` = `^eth[0-4]$` |
 | Zamknięte problemy puli albo firmware pokazują bieżącą wartość w *Operational data* (np. `Status: Ready (0)` przy zamkniętym *Status is Warning*) | `{ITEM.LASTVALUE1}` jest liczony przy wyświetleniu listy, a nie w chwili zdarzenia | Oczekiwane; wartość z chwili zdarzenia jest w historii itemu |
 | *QTS firmware upgrade available* pojawia się albo zamyka do godziny po tym, jak QTS znajdzie albo zainstaluje aktualizację | *Firmware: Upgrade available* jest odpytywany co godzinę (na TS-251 problem zamknął się przy pierwszym odczycie po aktualizacji firmware) | *Execute now* na *Firmware: Upgrade available* |
-| Brak „dostępnej aktualizacji” aplikacji QTS | Kolumna *latest version* tabeli applicationsTable jest niewiarygodna: nigdy nie pokazała wersji nowszej od zainstalowanej, dla QVRProServer i QsyncServer pokazuje starszą | Sprawdzaj aktualizacje w App Center |
+| Brak „dostępnej aktualizacji” aplikacji QTS | Kolumna *latest version* tabeli applicationsTable jest niewiarygodna: nigdy nie pokazała wersji nowszej od zainstalowanej (QKVM: 4.2.1.127, gdy App Center proponował 4.2.1.148), dla QVRProServer i dla QsyncServer na TS-251 pokazuje starszą; pozostałe kolumny i skalary aplikacji w QTS-MIB zwracają *No Such Object* | Sprawdzaj aktualizacje w App Center |
 | Odinstalowane aplikacje zostają jako wyłączone itemy przez 30 dni | *QTS Application Discovery*: *Disable lost resources* = *Immediately*, *Delete lost resources* = 30 dni | Oczekiwane; historia wersji zostaje na 30 dni |
 | Proxmox (albo inny zdalny klient) nie może korzystać z NFS, a *NFS service is down* nie ma problemu | Sprawdzenie idzie z serwera Zabbix na port TCP 2049 pod adresem NAS-a w LAN; zdalny klient może łączyć się inną drogą (np. adres publiczny i przekierowanie portu), której szablon nie widzi | Sprawdzaj magazyn NFS po stronie klienta (np. `pvesm status` na Proxmoxie) |
 | *NFS service is down* sprawdza tylko port | `net.tcp.service` sprawdza, czy port TCP 2049 odpowiada, a nie eksporty ani uprawnienia | Oczekiwane |
@@ -1044,11 +1109,18 @@ Wbudowany, wielostronicowy dashboard (pokaz slajdów można włączyć ręcznie)
 | Itemy danych UPS-a nie mają nowych wartości na NAS-ie bez UPS-a albo przy odłączonym UPS-ie | Nie sprawdzono, co zwracają wtedy QTS-MIB `13.2`–`13.9`; preprocessing odrzuca błędy i puste wartości, więc itemy zostają wspierane, bez nowych danych | Oczekiwane; na NAS-ie bez UPS-a ustaw `{$QNAP.UPS.CONTROL}` = 0 |
 | UPS podłączony przez sieć (*Network UPS slave*) niesprawdzony | Sprawdzono tylko UPS-y na USB | Zgłoś wartości `13.1` i `12.20` |
 | `snmpwalk` nie pokazuje modelu, obciążenia ani baterii UPS-a | QTS-MIB `13.2`–`13.9` odpowiadają tylko na bezpośredni GET (sprawdzone na obu NAS-ach) | Użyj `snmpget … 1.3.6.1.4.1.55062.1.13.2.0`; itemy Zabbix używają GET |
-| *NFS service is down* nie zgłasza się na NAS-ie udostępniającym tylko NFS v4 | Flaga `nfsV2V3IsEnabled` dotyczy NFS v2/v3; QTS 5.2 nie zwraca flagi NFS v4 (`14.2`) | Ograniczenie; zostaw włączony NFS v2/v3 albo obserwuj *Service status: NFS (file sharing)* |
+| *NFS service is down* nie zgłasza się na NAS-ie udostępniającym tylko NFS v4 | Flaga `nfsV2V3IsEnabled` dotyczy NFS v2/v3; flagi NFS v4 (`14.2`) nie pokazuje `snmpwalk`, a bezpośredni GET nie był sprawdzany | Ograniczenie; zostaw włączony NFS v2/v3 albo obserwuj *Service status: NFS (file sharing)* |
 | *Thin volume* dla wolumenu statycznego niesprawdzony | Na testowych NAS-ach nie ma wolumenu statycznego; według MIB (`volumeThin`: no/yes) wolumen statyczny ma 0 | Zgłoś, jeśli wolumen statyczny pokaże *Yes (thin)* |
-| *SNMP requests with a wrong community* nie mówi, kto pyta | `snmpInBadCommunityNames` to tylko licznik; adresu źródła nie ma w SNMP | Sprawdź inne systemy monitoringu, skrypty i reguły dostępu SNMP w QTS; źródło może pokazać log firewalla NAS-a |
+| *SNMP requests with a wrong community* nie mówi, kto pyta | `snmpInBadCommunityNames` to tylko licznik; adresu źródła nie ma w SNMP | Sprawdź reguły network discovery Zabbixa z testami SNMP (źródło na TVS-473e), inne systemy monitoringu, skrypty i reguły dostępu SNMP w QTS; źródło może pokazać log firewalla NAS-a |
 | *Number of running VMs decreased* po restarcie z wnętrza VM albo po planowym zatrzymaniu | Liczba jest brana co 5 minut z listy procesów; restart dłuższy niż jeden odczyt wygląda jak zatrzymanie | Oczekiwane; zamknij problem ręcznie |
 | Kontenery innego typu nie są liczone | Liczone są tylko procesy `containerd-shim` (kontenery Docker w Container Station); sprawdzone z 2 kontenerami na TVS-473e | Zgłoś nazwę procesu używaną przez Twój typ kontenerów |
+| Nazwy procesów są obcięte, np. `Plex Media Serv` | `hrSWRunName` ma najwyżej 15 znaków (nazwa procesu w Linuksie) | Wpisz obciętą nazwę w `{$QNAP.PROC.NAME.MATCHES}` |
+| Usługa, która nie działała w chwili discovery, nie jest monitorowana | *Process Discovery* tworzy itemy tylko dla działających procesów, więc niezainstalowana aplikacja nie daje problemu | Oczekiwane; item pojawi się do 5 minut po starcie procesu |
+| *Process … is not running* zostaje po celowym usunięciu aplikacji | Item zatrzymanego procesu nie jest wyłączany, więc ma 0 | Zamknij problem ręcznie; item i trigger zostaną usunięte po 7 dniach |
+| Liczba uruchomionych instancji się zmienia (np. `RTRR` 2–4, `smbd` zależnie od klientów) | Niektóre usługi uruchamiają dodatkowe procesy dla zadań albo połączeń | Oczekiwane; problem daje tylko 0 |
+| `snmpwalk` nie pokazuje flag Telnet, FTP ani SSH | Flagi usług w QTS-MIB (`14.5`, `14.8`, `14.10`, `14.11`, `14.15`) odpowiadają tylko na bezpośredni GET (sprawdzone na obu NAS-ach) | Użyj `snmpget … 1.3.6.1.4.1.55062.1.14.5.0`; itemy Zabbixa używają GET |
+| Kafelek *FTP without TLS* jest żółty przy wyłączonym FTP | QTS trzyma flagę „dozwolony zwykły FTP” = 1 także przy wyłączonym FTP (oba NAS-y) | Oczekiwane; trigger działa tylko przy włączonym FTP |
+| Zmiana Telnetu, FTP albo SSH w QTS widać do godziny później | Itemy usług są odczytywane co godzinę | *Execute now* na itemie |
 | Nazwy VM i kontenerów nie są pokazywane | SNMP podaje tylko nazwę procesu; parametry zawierają UUID VM i ID Dockera (`hrSWRunParameters`) | Monitoring każdej VM z makrem UUID → nazwa jest planowany w kolejnej wersji |
 | Strona dashboardu *UPS* nie uwzględnia zmienionych progów | Progi wskaźników są stałymi liczbami (bateria 50/90 %, obciążenie 60/80 %) | Po zmianie `{$QNAP.UPS.LOAD.MAX}` zmień też wskaźnik na stronie *UPS* |
 | Itemy *System Component Discovery* mogą zamienić się obudowami po podłączeniu jednostki rozszerzającej | Klucze itemów używają indeksu tabeli obudów (`{#SNMPINDEX}`); nie sprawdzone – brak jednostki rozszerzającej | Po podłączeniu porównaj *Serial number* obudów z QTS |

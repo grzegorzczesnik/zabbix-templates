@@ -4,6 +4,42 @@
 
 ## 🇬🇧 English Version
 
+### v5.3.0 – 2026-12-23
+
+**Zabbix Version:** 8.0
+
+Nothing from 5.2.0 is removed and no item key or tag of 5.2.0 changes; UUIDs of existing elements are unchanged; import over 5.2.0 keeps history.
+
+#### ✨ Added
+
+- Calculated item **SNMP: Requests with wrong community per hour** (`sum(//qnap.snmp.bad_community,1h)`, every 5 minutes, history 90d).
+- Discovery rule **Process Discovery** (dependent on *Processes: Raw data*, JavaScript: unique process names from `hrSWRunName`, filter *And*: `{#PROCNAME}` matches `{$QNAP.PROC.NAME.MATCHES}` and does not match `{$QNAP.PROC.NAME.NOT_MATCHES}`, *Disable lost resources* Never, *Delete lost resources* 7 days); item prototype **{#PROCNAME}: Running instances** (JavaScript counts processes with that name, *Discard unchanged with heartbeat* 1h); trigger prototype **Process {#PROCNAME} is not running** (Average, `last(…)=0`, manual close, depends on *No SNMP data collection*); macros **{$QNAP.PROC.NAME.MATCHES}** = `^(RTRR|dataBackupd|qsyncsrvd|mysqld|smbd|upsd|Plex Media Serv)$` and **{$QNAP.PROC.NAME.NOT_MATCHES}** = `CHANGE_IF_NEEDED`.
+- Items **Service status: Telnet enabled in QTS** (`1.3.6.1.4.1.55062.1.14.8.0`), **FTP enabled in QTS** (`14.10.0`), **FTP without encryption allowed** (`14.11.0`), **FTP anonymous access enabled** (`14.15.0`) and **SSH enabled in QTS** (`14.5.0`) (every hour, value map *QNAP Service Enabled*, *Discard unchanged with heartbeat* 1d, tags `component: application`, `scope: security`).
+- Triggers **Telnet is enabled** (High), **FTP without encryption is enabled** (Warning, FTP enabled and standard FTP allowed), **Anonymous FTP access is enabled** (High, FTP enabled and anonymous access), **SSH is enabled** (Warning), all depending on *No SNMP data collection*; macros **{$QNAP.TELNET.CONTROL}**, **{$QNAP.FTP.CONTROL}**, **{$QNAP.SSH.CONTROL}** = 1.
+- Dashboard page **Services**: item value tiles *Running VMs*, *Running containers*, *Wrong community (1h)* (0 green, 1 red), *Telnet* (0 green, 1 red), *FTP* and *FTP without TLS* (0 green, 1 yellow); honeycomb **Processes** (items `*: Running instances`, 0 red, 1 green); graphs **VMs and containers** (lines) and **SNMP wrong community** (bars, per hour); **Service problems** (tag `scope` = `security` or `component` = `application`).
+
+#### 🔧 Changed
+
+- Trigger **SNMP requests with a wrong community**: expression `last(/QNAP QTS by SNMP/qnap.snmp.bad_community.1h)>{$QNAP.SNMP.BADCOMM.MAX}` (was `sum(…,1h)>…`), *Operational data* `Last hour: {ITEM.LASTVALUE1}` (was `Last 5 minutes:`), description names Zabbix network discovery rules with SNMP checks as a possible source.
+- Item **Processes: Raw data**: description mentions *Process Discovery*.
+- Dashboard pages **System Overview**, **Network & Services**, **UPS**: smaller description and time fonts in item value widgets.
+
+#### 🧪 Tests (TVS-473e and TS-251, QTS 5.2)
+
+- *SNMP requests with a wrong community*: host macro `{$QNAP.SNMP.BADCOMM.MAX}` = -1 on TVS-473e – problem with *Last hour: 0*; macro removed – resolved. Source of the earlier requests on TVS-473e: a Zabbix network discovery rule with SNMP checks.
+- QTS-MIB services, GET: TVS-473e and TS-251 – Telnet `0`, FTP `0`, standard FTP `1`, FTP SSL/TLS `0`, anonymous `0`, SSH `0`; the same in the QTS GUI (Telnet, FTP and SSH off).
+- SSH enabled in QTS on TVS-473e – *SSH is enabled on QNAP TVS-473e*; disabled – resolved.
+- *Process Discovery*: TVS-473e – `dataBackupd` 1, `mysqld` 3, `Plex Media Serv` 1, `qsyncsrvd` 2, `RTRR` 2, `smbd` 4, `upsd` 1; TS-251 – `mysqld` 3, `qsyncsrvd` 2, `smbd` 2, `upsd` 1; the same counts in the walk of `hrSWRunName`.
+- Plex Media Server stopped in App Center – *Process Plex Media Serv is not running on QNAP TVS-473e* (*Running instances: 0*), at the same time *Number of running containers decreased: 2 → 1* (Plex runs in a container); started again – resolved, item discovered again.
+- `RTRR: Running instances` over 7 days – min 2, avg 2.021, max 4; never 0.
+- Dashboard page *Services* on TVS-473e and TS-251 – all widgets with data.
+
+#### ℹ️ Design notes
+
+- With the default *And/Or* filter Zabbix ORs the two conditions on `{#PROCNAME}`, and every process was discovered (`grep`, `head` with 0 → false problems); the filter uses *And*.
+- A lost process is not disabled (*Disable lost resources* Never), so its item gets 0 and the trigger fires; checked with Plex.
+- Not added: "update available" for QTS applications – column 5 of applicationsTable (*latest version*) for QKVM showed 4.2.1.127 = installed while App Center offered 4.2.1.148, also after refreshing App Center; columns 7–12 and scalars `15.1.0`–`15.5.0`, `12.22.0`–`12.25.0` return *No Such Object*.
+
 ### v5.2.0 – 2026-12-13
 
 **Zabbix Version:** 8.0
@@ -440,6 +476,42 @@ Version 2.0.0 is a major overhaul of the alerting logic and polling performance.
 ---
 
 ## 🇵🇱 Polska Wersja
+
+### v5.3.0 – 23.12.2026
+
+**Wersja Zabbix:** 8.0
+
+Nic z 5.2.0 nie jest usuwane, żaden klucz itemu ani tag z 5.2.0 się nie zmienia; UUID istniejących elementów bez zmian; import na 5.2.0 zachowuje historię.
+
+#### ✨ Dodane
+
+- Item obliczany **SNMP: Requests with wrong community per hour** (`sum(//qnap.snmp.bad_community,1h)`, co 5 minut, historia 90d).
+- Reguła **Process Discovery** (zależna od *Processes: Raw data*, JavaScript: unikalne nazwy procesów z `hrSWRunName`, filtr *And*: `{#PROCNAME}` pasuje do `{$QNAP.PROC.NAME.MATCHES}` i nie pasuje do `{$QNAP.PROC.NAME.NOT_MATCHES}`, *Disable lost resources* Never, *Delete lost resources* 7 dni); prototyp itemu **{#PROCNAME}: Running instances** (JavaScript liczy procesy o tej nazwie, *Discard unchanged with heartbeat* 1h); prototyp triggera **Process {#PROCNAME} is not running** (Average, `last(…)=0`, zamykany ręcznie, zależy od *No SNMP data collection*); makra **{$QNAP.PROC.NAME.MATCHES}** = `^(RTRR|dataBackupd|qsyncsrvd|mysqld|smbd|upsd|Plex Media Serv)$` i **{$QNAP.PROC.NAME.NOT_MATCHES}** = `CHANGE_IF_NEEDED`.
+- Itemy **Service status: Telnet enabled in QTS** (`1.3.6.1.4.1.55062.1.14.8.0`), **FTP enabled in QTS** (`14.10.0`), **FTP without encryption allowed** (`14.11.0`), **FTP anonymous access enabled** (`14.15.0`) i **SSH enabled in QTS** (`14.5.0`) (co godzinę, value map *QNAP Service Enabled*, *Discard unchanged with heartbeat* 1d, tagi `component: application`, `scope: security`).
+- Triggery **Telnet is enabled** (High), **FTP without encryption is enabled** (Warning, FTP włączony i dozwolony zwykły FTP), **Anonymous FTP access is enabled** (High, FTP włączony i dostęp anonimowy), **SSH is enabled** (Warning), wszystkie zależne od *No SNMP data collection*; makra **{$QNAP.TELNET.CONTROL}**, **{$QNAP.FTP.CONTROL}**, **{$QNAP.SSH.CONTROL}** = 1.
+- Strona dashboardu **Services**: kafelki item value *Running VMs*, *Running containers*, *Wrong community (1h)* (0 zielony, 1 czerwony), *Telnet* (0 zielony, 1 czerwony), *FTP* i *FTP without TLS* (0 zielony, 1 żółty); honeycomb **Processes** (itemy `*: Running instances`, 0 czerwony, 1 zielony); wykresy **VMs and containers** (linie) i **SNMP wrong community** (słupki, na godzinę); **Service problems** (tag `scope` = `security` albo `component` = `application`).
+
+#### 🔧 Zmienione
+
+- Trigger **SNMP requests with a wrong community**: wyrażenie `last(/QNAP QTS by SNMP/qnap.snmp.bad_community.1h)>{$QNAP.SNMP.BADCOMM.MAX}` (było `sum(…,1h)>…`), *Operational data* `Last hour: {ITEM.LASTVALUE1}` (było `Last 5 minutes:`), opis wymienia reguły network discovery Zabbixa z testami SNMP jako możliwe źródło.
+- Item **Processes: Raw data**: opis wspomina *Process Discovery*.
+- Strony dashboardu **System Overview**, **Network & Services**, **UPS**: mniejsza czcionka opisu i czasu w widgetach item value.
+
+#### 🧪 Testy (TVS-473e i TS-251, QTS 5.2)
+
+- *SNMP requests with a wrong community*: makro hosta `{$QNAP.SNMP.BADCOMM.MAX}` = -1 na TVS-473e – problem z *Last hour: 0*; makro usunięte – zamknięty. Źródło wcześniejszych zapytań na TVS-473e: reguła network discovery Zabbixa z testami SNMP.
+- Usługi QTS-MIB, GET: TVS-473e i TS-251 – Telnet `0`, FTP `0`, zwykły FTP `1`, FTP SSL/TLS `0`, anonimowy `0`, SSH `0`; to samo w GUI QTS (Telnet, FTP i SSH wyłączone).
+- włączony SSH w QTS na TVS-473e – *SSH is enabled on QNAP TVS-473e*; wyłączony – zamknięty.
+- *Process Discovery*: TVS-473e – `dataBackupd` 1, `mysqld` 3, `Plex Media Serv` 1, `qsyncsrvd` 2, `RTRR` 2, `smbd` 4, `upsd` 1; TS-251 – `mysqld` 3, `qsyncsrvd` 2, `smbd` 2, `upsd` 1; te same liczby w walku `hrSWRunName`.
+- Plex Media Server zatrzymany w App Center – *Process Plex Media Serv is not running on QNAP TVS-473e* (*Running instances: 0*), jednocześnie *Number of running containers decreased: 2 → 1* (Plex działa w kontenerze); uruchomiony ponownie – zamknięty, item znowu odkryty.
+- `RTRR: Running instances` przez 7 dni – min 2, średnio 2,021, max 4; nigdy 0.
+- strona dashboardu *Services* na TVS-473e i TS-251 – wszystkie widgety z danymi.
+
+#### ℹ️ Uwagi projektowe
+
+- Przy domyślnym filtrze *And/Or* Zabbix łączy dwa warunki na `{#PROCNAME}` przez OR i odkrywane były wszystkie procesy (`grep`, `head` z 0 → fałszywe problemy); filtr używa *And*.
+- Utracony proces nie jest wyłączany (*Disable lost resources* Never), więc jego item dostaje 0 i włącza się trigger; sprawdzone na Pleksie.
+- Pominięte: „dostępna aktualizacja” aplikacji QTS – kolumna 5 tabeli applicationsTable (*latest version*) dla QKVM pokazała 4.2.1.127 = zainstalowana, a App Center proponował 4.2.1.148, także po odświeżeniu App Center; kolumny 7–12 i skalary `15.1.0`–`15.5.0`, `12.22.0`–`12.25.0` zwracają *No Such Object*.
 
 ### v5.2.0 – 13.12.2026
 
