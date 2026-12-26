@@ -4,6 +4,33 @@
 
 ## 🇬🇧 English Version
 
+### v1.2.0 – 2026-12-26
+
+**Zabbix Version:** 8.0
+
+Nothing from 1.1.0 is removed or changed; UUIDs of existing elements are unchanged; import over 1.1.0 keeps history.
+
+#### ✨ Added
+
+- Macro **{$NUT.LOAD.MAX}** = 80 and trigger **High UPS load (>{$NUT.LOAD.MAX}% for 15m)** (Warning, `min(/NUT UPS by external check/nut.ups.load,15m)>{$NUT.LOAD.MAX}`, opdata *Load*).
+- Triggers **UPS is overloaded** (High, flag `OVER`) and **UPS forced shutdown is in progress** (Disaster, flag `FSD`) on *NUT: Status*, opdata *Status*.
+- Item **NUT: Battery charge warning level** (`battery.charge.warning`, %, heartbeat 1d) and trigger **UPS battery charge is below the warning level** (High, `last(charge)<last(warning level)`, opdata *Charge* and *warning level*, depends on *UPS battery is low*).
+- Items **NUT: UPS firmware** (`ups.firmware`), **NUT: Driver version** (`driver.version`) and **NUT: UPS serial number** (`ups.serial`, host inventory field *Serial number B*), character, trim, heartbeat 1d, tag `scope: inventory`.
+
+#### 🧪 Tests (QNAP TVS-473e and TS-251, QTS 5.2)
+
+- New items with data on both hosts: warning level 50 %; firmware `926.T2 .I` (XS 1400U) and `924.Z5 .I` (XS 700U); driver `qts_5.2.11.3652-4-g65d71b4`; serial number present.
+- Host inventory *Automatic* on both hosts: *Serial number A* (NAS, from QNAP QTS by SNMP) and *Serial number B* (UPS) filled, no conflict.
+- Host macro `{$NUT.LOAD.MAX}` = 1 on TS-251 – *High UPS load (>1% for 15m)* with *Load: 3 %* after 15 minutes; macro removed – resolved.
+- Expression test in the trigger form: warning level – charge 40 / level 50 TRUE, 100 / 50 FALSE; `OVER` and `FSD` – 1 TRUE, 0 FALSE.
+- No other new problems; dashboard unchanged on both hosts.
+
+#### ℹ️ Design notes
+
+- *Serial number B*, because one inventory field can be filled by one item only and *Serial number A* is used by QNAP QTS by SNMP on QNAP hosts.
+- Not added: `battery.charge.low` (gives the flag `LB`, handled since 1.0.0), `battery.mfr.date` (UPS manufacturing date, not the battery), `input.sensitivity`, `ups.beeper.status`, timers – settings without value for alarms. Back-UPS XS does not report temperatures, output voltage or frequency.
+- The expression test of `find()` takes the function result (0 or 1), not the status text, so the regular expressions of `OVER` and `FSD` are not tested; they use the same pattern as `OB` and `LB`.
+
 ### v1.1.0 – 2026-12-24
 
 **Zabbix Version:** 8.0
@@ -61,6 +88,33 @@ First release.
 ---
 
 ## 🇵🇱 Polska Wersja
+
+### v1.2.0 – 2026-12-26
+
+**Wersja Zabbix:** 8.0
+
+Nic z 1.1.0 nie jest usuwane ani zmieniane; UUID istniejących elementów bez zmian; import na 1.1.0 zachowuje historię.
+
+#### ✨ Dodane
+
+- Makro **{$NUT.LOAD.MAX}** = 80 i trigger **High UPS load (>{$NUT.LOAD.MAX}% for 15m)** (Warning, `min(/NUT UPS by external check/nut.ups.load,15m)>{$NUT.LOAD.MAX}`, opdata *Load*).
+- Triggery **UPS is overloaded** (High, flaga `OVER`) i **UPS forced shutdown is in progress** (Disaster, flaga `FSD`) na *NUT: Status*, opdata *Status*.
+- Item **NUT: Battery charge warning level** (`battery.charge.warning`, %, heartbeat 1d) i trigger **UPS battery charge is below the warning level** (High, `last(naładowanie)<last(próg)`, opdata *Charge* i *warning level*, zależy od *UPS battery is low*).
+- Itemy **NUT: UPS firmware** (`ups.firmware`), **NUT: Driver version** (`driver.version`) i **NUT: UPS serial number** (`ups.serial`, pole inwentarza hosta *Serial number B*), typ character, trim, heartbeat 1d, tag `scope: inventory`.
+
+#### 🧪 Testy (QNAP TVS-473e i TS-251, QTS 5.2)
+
+- Nowe itemy z danymi na obu hostach: próg ostrzeżenia 50 %; firmware `926.T2 .I` (XS 1400U) i `924.Z5 .I` (XS 700U); driver `qts_5.2.11.3652-4-g65d71b4`; numer seryjny jest.
+- Inwentarz *Automatic* na obu hostach: *Serial number A* (NAS, z QNAP QTS by SNMP) i *Serial number B* (UPS) wypełnione, bez konfliktu.
+- Makro hosta `{$NUT.LOAD.MAX}` = 1 na TS-251 – *High UPS load (>1% for 15m)* z *Load: 3 %* po 15 minutach; makro usunięte – zamknięty.
+- Test wyrażenia w formularzu triggera: próg ostrzeżenia – naładowanie 40 / próg 50 TRUE, 100 / 50 FALSE; `OVER` i `FSD` – 1 TRUE, 0 FALSE.
+- Brak innych nowych problemów; dashboard bez zmian na obu hostach.
+
+#### ℹ️ Uwagi projektowe
+
+- *Serial number B*, bo jedno pole inwentarza może wypełniać tylko jeden item, a *Serial number A* na hostach QNAP zajmuje QNAP QTS by SNMP.
+- Nie dodane: `battery.charge.low` (daje flagę `LB`, obsługiwaną od 1.0.0), `battery.mfr.date` (data produkcji UPS-a, nie baterii), `input.sensitivity`, `ups.beeper.status`, timery – ustawienia bez wartości dla alarmów. Back-UPS XS nie podaje temperatur, napięcia ani częstotliwości wyjściowej.
+- Test wyrażenia dla `find()` przyjmuje wynik funkcji (0 lub 1), nie tekst statusu, więc wyrażenia regularne `OVER` i `FSD` nie są przetestowane; mają ten sam wzorzec co `OB` i `LB`.
 
 ### v1.1.0 – 2026-12-24
 

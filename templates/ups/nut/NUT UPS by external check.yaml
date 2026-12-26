@@ -12,7 +12,7 @@ zabbix_export:
         PL: Monitoring UPS-a przez serwer Network UPS Tools (NUT), np. wbudowany w QNAP QTS: stan zasilania (sieć, bateria, słaba bateria, bateria do wymiany), szacowany czas pracy, naładowanie i napięcie baterii, napięcie wejściowe, obciążenie i moc. Czyta wszystkie zmienne UPS-a poleceniem upsc w jednym external checku na minutę. Wymaga pakietu nut-client i skryptu nut_ups.sh w katalogu ExternalScripts serwera lub proxy Zabbix, które monitoruje host - patrz README. Sprawdzone z QNAP TVS-473e i TS-251 (QTS 5.2) oraz APC Back-UPS XS 1400U i 700U. Strona projektu: https://github.com/grzegorzczesnik/zabbix-templates/tree/main/templates/ups/nut
       vendor:
         name: 'Grzegorz Cześnik - grzegorz@net59.pl'
-        version: 1.1.0
+        version: 1.2.0
       groups:
         - name: Templates
       items:
@@ -37,6 +37,30 @@ zabbix_export:
               value: power
             - tag: scope
               value: capacity
+        - uuid: 3a212922476d44f49996d5e37b2f76ef
+          name: 'NUT: Battery charge warning level'
+          type: DEPENDENT
+          key: nut.battery.charge.warning
+          value_type: FLOAT
+          units: '%'
+          description: |
+            EN: Battery charge (battery.charge.warning) at which the UPS warns about the battery, set in the UPS.
+            PL: Naładowanie baterii (battery.charge.warning), przy którym UPS ostrzega o baterii, ustawione w UPS-ie.
+          preprocessing:
+            - type: REGEX
+              parameters:
+                - 'battery\.charge\.warning: ([0-9.]+)'
+                - \1
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          master_item:
+            key: 'nut_ups.sh["{$NUT.UPS.NAME}","{HOST.CONN}","{$NUT.PORT}"]'
+          tags:
+            - tag: component
+              value: power
+            - tag: scope
+              value: config
         - uuid: 65f8d47175ae45abae423439344865af
           name: 'NUT: Battery runtime'
           type: DEPENDENT
@@ -129,6 +153,32 @@ zabbix_export:
               value: power
             - tag: scope
               value: health
+        - uuid: 2466294c87fc4fa4af04a1d6cba5d5b9
+          name: 'NUT: Driver version'
+          type: DEPENDENT
+          key: nut.driver.version
+          value_type: CHAR
+          description: |
+            EN: Version of the NUT driver on the NUT server (driver.version); on QNAP it contains the QTS build and changes with a QTS update.
+            PL: Wersja drivera NUT na serwerze NUT (driver.version); na QNAP zawiera numer kompilacji QTS i zmienia się przy aktualizacji QTS.
+          preprocessing:
+            - type: REGEX
+              parameters:
+                - 'driver\.version: ([^\r\n]+)'
+                - \1
+            - type: TRIM
+              parameters:
+                - ' '
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          master_item:
+            key: 'nut_ups.sh["{$NUT.UPS.NAME}","{HOST.CONN}","{$NUT.PORT}"]'
+          tags:
+            - tag: component
+              value: power
+            - tag: scope
+              value: inventory
         - uuid: 8bb4f9bca4354654b4fe0ec1db63acc7
           name: 'NUT: Input transfer high'
           type: DEPENDENT
@@ -198,6 +248,32 @@ zabbix_export:
               value: power
             - tag: scope
               value: health
+        - uuid: 61fb4294bc1048d4a5251bd365d86061
+          name: 'NUT: UPS firmware'
+          type: DEPENDENT
+          key: nut.ups.firmware
+          value_type: CHAR
+          description: |
+            EN: UPS firmware version (ups.firmware).
+            PL: Wersja firmware UPS-a (ups.firmware).
+          preprocessing:
+            - type: REGEX
+              parameters:
+                - 'ups\.firmware: ([^\r\n]+)'
+                - \1
+            - type: TRIM
+              parameters:
+                - ' '
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          master_item:
+            key: 'nut_ups.sh["{$NUT.UPS.NAME}","{HOST.CONN}","{$NUT.PORT}"]'
+          tags:
+            - tag: component
+              value: power
+            - tag: scope
+              value: inventory
         - uuid: ef8b29cf5892448d971fe4d3c82ce8fc
           name: 'NUT: Load'
           type: DEPENDENT
@@ -219,6 +295,20 @@ zabbix_export:
               value: power
             - tag: scope
               value: performance
+          triggers:
+            - uuid: c504f1fbae7f467fa388d58ae9155d69
+              expression: 'min(/NUT UPS by external check/nut.ups.load,15m)>{$NUT.LOAD.MAX}'
+              name: 'High UPS load (>{$NUT.LOAD.MAX}% for 15m)'
+              opdata: 'Load: {ITEM.LASTVALUE1}'
+              priority: WARNING
+              description: |
+                EN: UPS load has stayed above {$NUT.LOAD.MAX}% for 15 minutes. A high load shortens the runtime on battery; check which devices are on the UPS.
+                PL: Obciążenie UPS-a jest powyżej {$NUT.LOAD.MAX}% od 15 minut. Duże obciążenie skraca czas pracy na baterii; sprawdź, jakie urządzenia są podłączone do UPS-a.
+              tags:
+                - tag: component
+                  value: power
+                - tag: scope
+                  value: performance
         - uuid: da245a75f69a4fe6b569494828a6f7e5
           name: 'NUT: Model'
           type: DEPENDENT
@@ -285,6 +375,33 @@ zabbix_export:
               value: power
             - tag: scope
               value: config
+        - uuid: 38d9c00d396349ce80aaa475d4c60b92
+          name: 'NUT: UPS serial number'
+          type: DEPENDENT
+          key: nut.ups.serial
+          value_type: CHAR
+          description: |
+            EN: UPS serial number (ups.serial), written to the host inventory field Serial number B (Serial number A is used by QNAP QTS by SNMP for the NAS serial number).
+            PL: Numer seryjny UPS-a (ups.serial), zapisywany w polu inwentarza hosta Serial number B (Serial number A zajmuje szablon QNAP QTS by SNMP numerem seryjnym NAS-a).
+          inventory_link: SERIALNO_B
+          preprocessing:
+            - type: REGEX
+              parameters:
+                - 'ups\.serial: ([^\r\n]+)'
+                - \1
+            - type: TRIM
+              parameters:
+                - ' '
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          master_item:
+            key: 'nut_ups.sh["{$NUT.UPS.NAME}","{HOST.CONN}","{$NUT.PORT}"]'
+          tags:
+            - tag: component
+              value: power
+            - tag: scope
+              value: inventory
         - uuid: db33b52fbd394edc9278e2d31bbe5c12
           name: 'NUT: Status'
           type: DEPENDENT
@@ -335,6 +452,19 @@ zabbix_export:
                   value: power
                 - tag: scope
                   value: health
+            - uuid: a386649f4cff4142b0b21e9476ea8e3d
+              expression: 'find(/NUT UPS by external check/nut.ups.status,,"regexp","(^| )FSD( |$)")=1'
+              name: 'UPS forced shutdown is in progress'
+              opdata: 'Status: {ITEM.LASTVALUE1}'
+              priority: DISASTER
+              description: |
+                EN: The UPS reports FSD (forced shutdown): NUT has ordered all clients to shut down and the UPS will switch off its output soon.
+                PL: UPS zgłasza FSD (wymuszone wyłączenie): NUT kazał wszystkim klientom się wyłączyć, a UPS wkrótce wyłączy wyjście.
+              tags:
+                - tag: component
+                  value: power
+                - tag: scope
+                  value: availability
             - uuid: 69ec64e53f37439ba53b3889b381e891
               expression: 'find(/NUT UPS by external check/nut.ups.status,,"regexp","(^| )OB( |$)")=1'
               name: 'UPS is on battery'
@@ -351,6 +481,19 @@ zabbix_export:
                   value: power
                 - tag: scope
                   value: availability
+            - uuid: 1e98b7bde54c4bd7b2dd9926ee8ec6dc
+              expression: 'find(/NUT UPS by external check/nut.ups.status,,"regexp","(^| )OVER( |$)")=1'
+              name: 'UPS is overloaded'
+              opdata: 'Status: {ITEM.LASTVALUE1}'
+              priority: HIGH
+              description: |
+                EN: The UPS reports OVER (overload): the connected devices take more power than the UPS can give. On battery the UPS may switch off at once; remove some devices from the UPS.
+                PL: UPS zgłasza OVER (przeciążenie): podłączone urządzenia pobierają więcej mocy, niż UPS może dać. Na baterii UPS może się od razu wyłączyć; odłącz część urządzeń od UPS-a.
+              tags:
+                - tag: component
+                  value: power
+                - tag: scope
+                  value: performance
         - uuid: b1f4c0a7d07c4b1c837c41898cf30508
           name: 'NUT: Self-test result'
           type: DEPENDENT
@@ -409,6 +552,9 @@ zabbix_export:
         - tag: target
           value: nut
       macros:
+        - macro: '{$NUT.LOAD.MAX}'
+          value: '80'
+          description: 'EN: UPS load (%) that must be exceeded for 15 minutes to raise High UPS load; a high load shortens the runtime on battery. PL: Obciążenie UPS-a (%), które musi być przekroczone przez 15 minut, aby powstał High UPS load; duże obciążenie skraca czas pracy na baterii.'
         - macro: '{$NUT.NODATA.TIME}'
           value: 5m
           description: 'EN: Time without data from the NUT server after which a problem is raised. PL: Czas bez danych z serwera NUT, po którym powstaje problem.'
@@ -1014,3 +1160,20 @@ zabbix_export:
                     - type: INTEGER
                       name: value_size
                       value: '14'
+  triggers:
+    - uuid: 885a51f27e864269829f28fbffa11c7e
+      expression: 'last(/NUT UPS by external check/nut.battery.charge)<last(/NUT UPS by external check/nut.battery.charge.warning)'
+      name: 'UPS battery charge is below the warning level'
+      opdata: 'Charge: {ITEM.LASTVALUE1}, warning level: {ITEM.LASTVALUE2}'
+      priority: HIGH
+      description: |
+        EN: Battery charge is below the warning level set in the UPS. On battery: little time is left. On mains after a power failure: the battery is still charging and would not last long.
+        PL: Naładowanie baterii jest poniżej progu ostrzeżenia ustawionego w UPS-ie. Na baterii: zostało mało czasu. Na sieci po zaniku zasilania: bateria jeszcze się ładuje i nie wytrzymałaby długo.
+      dependencies:
+        - name: 'UPS battery is low'
+          expression: 'find(/NUT UPS by external check/nut.ups.status,,"regexp","(^| )LB( |$)")=1'
+      tags:
+        - tag: component
+          value: power
+        - tag: scope
+          value: capacity

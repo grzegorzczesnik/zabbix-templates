@@ -4,11 +4,26 @@ Monitoring of a UPS through a Network UPS Tools (NUT) server, for example the on
 
 Works next to [QNAP QTS by SNMP](../../servers/qnap/): SNMP shows whether QTS sees the UPS, NUT gives the full UPS data and the on-battery state.
 
-**Template version:** 1.1.0 (Release)  
+**Template version:** 1.2.0 (Release)  
 **Requires:** Zabbix 8.0+, package `nut-client` and the script `nut_ups.sh` on the Zabbix server or proxy that monitors the host  
 **Author:** Grzegorz Cześnik (grzegorz@net59.pl)
 
 ---
+
+## ✅ What's New in Version 1.2.0 (vs 1.1.0)
+
+Nothing from 1.1.0 is removed or changed; import over 1.1.0 adds 4 items, 4 triggers and 1 macro. Checked on QNAP TVS-473e and TS-251 (QTS 5.2), APC Back-UPS XS 1400U and 700U.
+* **High UPS load (>{$NUT.LOAD.MAX}% for 15m)** (Warning): load above `{$NUT.LOAD.MAX}` (default 80 %) for 15 minutes, the same as in QNAP QTS by SNMP. Tested with the host macro set to 1 % on TS-251: problem after 15 minutes with *Load: 3 %*, resolved after the macro was removed.
+* **UPS is overloaded** (High) and **UPS forced shutdown is in progress** (Disaster): flags `OVER` and `FSD` in `ups.status`, matched as whole words like `OB` and `LB`.
+* **NUT: Battery charge warning level** (`battery.charge.warning`, 50 % on both UPS) and **UPS battery charge is below the warning level** (High, depends on *UPS battery is low*): the warning level set in the UPS instead of a fixed number.
+* **Inventory items:** *NUT: UPS firmware* (`ups.firmware`), *NUT: Driver version* (`driver.version`, on QNAP it contains the QTS build) and *NUT: UPS serial number* (`ups.serial`), written to the host inventory field **Serial number B** – *Serial number A* is used by QNAP QTS by SNMP for the NAS serial number.
+* The new triggers were checked with the expression test in the trigger form (TRUE and FALSE for each); `OVER` and `FSD` could not be raised on the real UPS.
+
+## ⬆️ Upgrade notes (1.1.0 → 1.2.0)
+
+* Import over 1.1.0 with *Create new* and *Update existing*. History is kept.
+* For the serial number in the inventory, set *Inventory* of the host to **Automatic** (*Data collection → Hosts → host → Inventory*).
+* If the UPS is loaded above 80 % on purpose, set `{$NUT.LOAD.MAX}` on the host.
 
 ## ✅ What's New in Version 1.1.0 (vs 1.0.0)
 
@@ -93,6 +108,7 @@ sudo -u zabbix /usr/lib/zabbix/externalscripts/nut_ups.sh qnapups 192.168.0.101 
 | `{$NUT.PORT}` | `3493` | TCP port of the NUT server. |
 | `{$NUT.RUNTIME.MIN.WARN}` | `600` | Estimated runtime on battery (seconds) below which a problem is raised. |
 | `{$NUT.NODATA.TIME}` | `5m` | Time without data from the NUT server after which a problem is raised. |
+| `{$NUT.LOAD.MAX}` | `80` | UPS load (%) that must be exceeded for 15 minutes to raise *High UPS load*. |
 
 ## 📦 Items
 
@@ -112,8 +128,12 @@ sudo -u zabbix /usr/lib/zabbix/externalscripts/nut_ups.sh qnapups 192.168.0.101 
 | NUT: Output power | `nut.ups.power` | calculated: load × nominal real power / 100 | W |
 | NUT: Model | `nut.ups.model` | `ups.model` | – |
 | NUT: Self-test result | `nut.ups.test.result` | `ups.test.result` | – |
+| NUT: Battery charge warning level | `nut.battery.charge.warning` | `battery.charge.warning` | % |
+| NUT: UPS firmware | `nut.ups.firmware` | `ups.firmware` | – |
+| NUT: Driver version | `nut.driver.version` | `driver.version` | – |
+| NUT: UPS serial number | `nut.ups.serial` | `ups.serial`; host inventory *Serial number B* | – |
 
-Dependent items use a *Regular expression* step; values that rarely change (status, thresholds, model, self-test) use *Discard unchanged with heartbeat* (1h for status, 5m for input transfer low / high, 1d for the rest). Numeric items keep trends for 365 days.
+Dependent items use a *Regular expression* step; values that rarely change (status, thresholds, model, self-test) use *Discard unchanged with heartbeat* (1h for status, 5m for input transfer low / high, 1d for the rest, including the warning level and the inventory items). Numeric items keep trends for 365 days.
 
 ## 🚨 Triggers
 
@@ -125,6 +145,10 @@ Dependent items use a *Regular expression* step; values that rarely change (stat
 | UPS battery needs replacement | Warning | `ups.status` contains flag `RB` |
 | UPS self-test failed | Warning | `ups.test.result` starts with `Done and warning` or `Done and error` |
 | No data from NUT server for {$NUT.NODATA.TIME} | Warning | `nodata(battery.runtime, {$NUT.NODATA.TIME})` |
+| UPS forced shutdown is in progress | Disaster | `ups.status` contains flag `FSD` |
+| UPS is overloaded | High | `ups.status` contains flag `OVER` |
+| UPS battery charge is below the warning level | High | `last(battery.charge) < last(battery.charge.warning)`; depends on *UPS battery is low* |
+| High UPS load (>{$NUT.LOAD.MAX}% for 15m) | Warning | `min(ups.load, 15m) > {$NUT.LOAD.MAX}` |
 
 Flags are matched as whole words (`(^| )OB( |$)`), so `OB DISCHRG` is found and `OL` is not. All triggers and items have tags `component: power` and `scope: …`; the template has `class: power` and `target: nut`.
 
@@ -151,7 +175,13 @@ Flags are matched as whole words (`(^| )OB( |$)`), so `OB DISCHRG` is found and 
 | Flags `CHRG` / `DISCHRG` | Shown next to `OL` / `OB`, no separate triggers | Visible in *NUT: Status* |
 | One external check = one process per host every minute | No impact with a few hosts; Zabbix warns against overusing external checks | Do not shorten the interval below 1m |
 | `nut-client` or the script missing on the proxy | *NUT: Raw data* is *Not supported* | Install both on every proxy that monitors a host with this template |
-| *NUT: Raw data* contains the UPS serial number | Stored in history for 1 day | History of this item is 1d on purpose |
+| The UPS serial number is stored | *NUT: UPS serial number* keeps it in history and in the host inventory (*Serial number B*); *NUT: Raw data* also contains it (history 1d) | Do not publish screenshots of *Latest data* or the inventory |
+| `battery.date` does not show the battery date | The UPS does not know when a battery (also a replacement) was installed; `battery.mfr.date` is the UPS manufacturing date | Keep the battery installation date in the host inventory, e.g. *Notes* |
+| *UPS self-test failed* closes by itself | `ups.test.result` goes back to *No test initiated* after the NUT driver restarts (e.g. after a QTS update) | Repeat the self-test after a restart or a QTS update |
+| *UPS battery charge is below the warning level* after mains comes back | The battery is still charging from a low level | Expected; resolves when the charge passes the warning level |
+| `OVER` and `FSD` not tested on a real UPS | They cannot be raised safely | Expressions checked with the trigger expression test |
+| *NUT: Driver version* changes with a QTS update | On QNAP the driver version contains the QTS build | Expected; no trigger |
+| First line of *NUT: Raw data* is `Init SSL without certificate database` | Message of `upsc` on stderr, the script joins it with the output | No effect: items look for variable names |
 | Model, status and self-test tiles do not change colour | Widget thresholds work only for numeric items; these three are text | Expected; the state is shown by *UPS problems* |
 | Tile and gauge colours do not follow a changed `{$NUT.RUNTIME.MIN.WARN}` | Widget thresholds are fixed numbers (600 / 1200 s) | After changing the macro, change the thresholds of the *Runtime* tile too |
 | A long UPS model or self-test text is cut (`Back-U…`) | The item value widget shows text on one line | Lower *Value → Size* of that tile |
@@ -175,11 +205,26 @@ Monitoring UPS-a przez serwer Network UPS Tools (NUT), np. wbudowany w QNAP QTS.
 
 Działa obok szablonu [QNAP QTS by SNMP](../../servers/qnap/): SNMP pokazuje, czy QTS widzi UPS, a NUT daje pełne dane UPS-a i stan pracy na baterii.
 
-**Wersja szablonu:** 1.1.0 (Release)  
+**Wersja szablonu:** 1.2.0 (Release)  
 **Wymagania:** Zabbix 8.0+, pakiet `nut-client` i skrypt `nut_ups.sh` na serwerze lub proxy Zabbix, które monitoruje host  
 **Autor:** Grzegorz Cześnik (grzegorz@net59.pl)
 
 ---
+
+## ✅ Co nowego w wersji 1.2.0 (względem 1.1.0)
+
+Nic z 1.1.0 nie jest usuwane ani zmieniane; import na 1.1.0 dodaje 4 itemy, 4 triggery i 1 makro. Sprawdzone na QNAP TVS-473e i TS-251 (QTS 5.2), APC Back-UPS XS 1400U i 700U.
+* **High UPS load (>{$NUT.LOAD.MAX}% for 15m)** (Warning): obciążenie powyżej `{$NUT.LOAD.MAX}` (domyślnie 80 %) przez 15 minut, tak jak w QNAP QTS by SNMP. Test z makrem hosta 1 % na TS-251: problem po 15 minutach z *Load: 3 %*, zamknięty po usunięciu makra.
+* **UPS is overloaded** (High) i **UPS forced shutdown is in progress** (Disaster): flagi `OVER` i `FSD` w `ups.status`, dopasowywane jako całe słowa, tak jak `OB` i `LB`.
+* **NUT: Battery charge warning level** (`battery.charge.warning`, 50 % na obu UPS-ach) i **UPS battery charge is below the warning level** (High, zależy od *UPS battery is low*): próg ostrzeżenia ustawiony w UPS-ie zamiast stałej liczby.
+* **Itemy inwentarzowe:** *NUT: UPS firmware* (`ups.firmware`), *NUT: Driver version* (`driver.version`, na QNAP zawiera numer kompilacji QTS) i *NUT: UPS serial number* (`ups.serial`), zapisywany w polu inwentarza hosta **Serial number B** – *Serial number A* zajmuje szablon QNAP QTS by SNMP numerem seryjnym NAS-a.
+* Nowe triggery sprawdzone testem wyrażenia w formularzu triggera (TRUE i FALSE dla każdego); `OVER` i `FSD` nie dało się wywołać na prawdziwym UPS-ie.
+
+## ⬆️ Uwagi do aktualizacji (1.1.0 → 1.2.0)
+
+* Import na 1.1.0 z *Create new* i *Update existing*. Historia zostaje.
+* Dla numeru seryjnego w inwentarzu ustaw *Inventory* hosta na **Automatic** (*Data collection → Hosts → host → Inventory*).
+* Jeśli UPS jest celowo obciążony powyżej 80 %, ustaw `{$NUT.LOAD.MAX}` na hoście.
 
 ## ✅ Co nowego w wersji 1.1.0 (względem 1.0.0)
 
@@ -256,6 +301,7 @@ sudo -u zabbix /usr/lib/zabbix/externalscripts/nut_ups.sh qnapups 192.168.0.101 
 | `{$NUT.PORT}` | `3493` | Port TCP serwera NUT. |
 | `{$NUT.RUNTIME.MIN.WARN}` | `600` | Szacowany czas pracy na baterii (sekundy), poniżej którego powstaje problem. |
 | `{$NUT.NODATA.TIME}` | `5m` | Czas bez danych z serwera NUT, po którym powstaje problem. |
+| `{$NUT.LOAD.MAX}` | `80` | Obciążenie UPS-a (%), które musi być przekroczone przez 15 minut, aby powstał *High UPS load*. |
 
 ## 📦 Itemy
 
@@ -275,8 +321,12 @@ sudo -u zabbix /usr/lib/zabbix/externalscripts/nut_ups.sh qnapups 192.168.0.101 
 | NUT: Output power | `nut.ups.power` | kalkulowany: obciążenie × moc nominalna / 100 | W |
 | NUT: Model | `nut.ups.model` | `ups.model` | – |
 | NUT: Self-test result | `nut.ups.test.result` | `ups.test.result` | – |
+| NUT: Battery charge warning level | `nut.battery.charge.warning` | `battery.charge.warning` | % |
+| NUT: UPS firmware | `nut.ups.firmware` | `ups.firmware` | – |
+| NUT: Driver version | `nut.driver.version` | `driver.version` | – |
+| NUT: UPS serial number | `nut.ups.serial` | `ups.serial`; host inventory *Serial number B* | – |
 
-Itemy zależne używają kroku *Regular expression*; wartości zmieniające się rzadko (status, progi, model, autotest) mają *Discard unchanged with heartbeat* (1h dla statusu, 5m dla progów przejścia, 1d dla reszty). Itemy liczbowe mają trendy przez 365 dni.
+Itemy zależne używają kroku *Regular expression*; wartości zmieniające się rzadko (status, progi, model, autotest) mają *Discard unchanged with heartbeat* (1h dla statusu, 5m dla progów przejścia, 1d dla reszty, w tym progu ostrzeżenia i itemów inwentarzowych). Itemy liczbowe mają trendy przez 365 dni.
 
 ## 🚨 Triggery
 
@@ -288,6 +338,10 @@ Itemy zależne używają kroku *Regular expression*; wartości zmieniające się
 | UPS battery needs replacement | Warning | `ups.status` zawiera flagę `RB` |
 | UPS self-test failed | Warning | `ups.test.result` zaczyna się od `Done and warning` lub `Done and error` |
 | No data from NUT server for {$NUT.NODATA.TIME} | Warning | `nodata(battery.runtime, {$NUT.NODATA.TIME})` |
+| UPS forced shutdown is in progress | Disaster | `ups.status` zawiera flagę `FSD` |
+| UPS is overloaded | High | `ups.status` zawiera flagę `OVER` |
+| UPS battery charge is below the warning level | High | `last(battery.charge) < last(battery.charge.warning)`; zależy od *UPS battery is low* |
+| High UPS load (>{$NUT.LOAD.MAX}% for 15m) | Warning | `min(ups.load, 15m) > {$NUT.LOAD.MAX}` |
 
 Flagi są dopasowywane jako całe słowa (`(^| )OB( |$)`), więc `OB DISCHRG` zostanie znalezione, a `OL` nie. Wszystkie triggery i itemy mają tagi `component: power` i `scope: …`; szablon ma `class: power` i `target: nut`.
 
@@ -314,7 +368,13 @@ Flagi są dopasowywane jako całe słowa (`(^| )OB( |$)`), więc `OB DISCHRG` zo
 | Flagi `CHRG` / `DISCHRG` | Pojawiają się obok `OL` / `OB`, bez osobnych triggerów | Widać je w *NUT: Status* |
 | Jeden external check = jeden proces na host co minutę | Przy kilku hostach bez znaczenia; Zabbix ostrzega przed nadużywaniem external checków | Nie skracaj interwału poniżej 1m |
 | Brak `nut-client` lub skryptu na proxy | *NUT: Raw data* jest *Not supported* | Zainstaluj oba na każdym proxy, które monitoruje host z tym szablonem |
-| *NUT: Raw data* zawiera numer seryjny UPS-a | Zapisany w historii przez 1 dzień | Historia tego itemu celowo wynosi 1d |
+| Numer seryjny UPS-a jest zapisywany | *NUT: UPS serial number* trzyma go w historii i w inwentarzu hosta (*Serial number B*); *NUT: Raw data* też go zawiera (historia 1d) | Nie publikuj zrzutów *Latest data* ani inwentarza |
+| `battery.date` nie pokazuje daty baterii | UPS nie wie, kiedy zamontowano baterię (także zamiennik); `battery.mfr.date` to data produkcji UPS-a | Datę montażu baterii zapisuj w inwentarzu hosta, np. w *Notes* |
+| *UPS self-test failed* zamyka się sam | `ups.test.result` wraca do *No test initiated* po restarcie drivera NUT (np. po aktualizacji QTS) | Po restarcie albo aktualizacji QTS powtórz autotest |
+| *UPS battery charge is below the warning level* po powrocie zasilania | Bateria ładuje się jeszcze od niskiego poziomu | Oczekiwane; problem zamknie się, gdy naładowanie przekroczy próg |
+| `OVER` i `FSD` nie testowane na prawdziwym UPS-ie | Nie da się ich bezpiecznie wywołać | Wyrażenia sprawdzone testem wyrażenia triggera |
+| *NUT: Driver version* zmienia się przy aktualizacji QTS | Na QNAP wersja drivera zawiera numer kompilacji QTS | Oczekiwane; bez triggera |
+| Pierwsza linia *NUT: Raw data* to `Init SSL without certificate database` | Komunikat `upsc` na stderr, skrypt łączy go z wynikiem | Bez wpływu: itemy szukają nazw zmiennych |
 | Kafelki modelu, statusu i autotestu nie zmieniają koloru | Progi widgetu działają tylko dla itemów liczbowych; te trzy są tekstowe | Oczekiwane; stan pokazuje *UPS problems* |
 | Kolory kafelka i wskaźników nie idą za zmienionym `{$NUT.RUNTIME.MIN.WARN}` | Progi widgetów to stałe liczby (600 / 1200 s) | Po zmianie makra zmień też progi kafelka *Runtime* |
 | Długa nazwa modelu albo wynik autotestu jest ucięty (`Back-U…`) | Widget item value pokazuje tekst w jednej linii | Zmniejsz *Value → Size* tego kafelka |
