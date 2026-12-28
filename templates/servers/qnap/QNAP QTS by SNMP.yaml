@@ -12,7 +12,7 @@ zabbix_export:
         PL: Monitoring NAS-ów QNAP z QTS przez SNMP: stan systemu (CPU, pamięć, swap, temperatury, wentylatory, czas pracy, firmware), pamięć masowa (dyski fizyczne ze SMART, grupy RAID, pule pamięci, wolumeny logiczne i ich wydajność), interfejsy sieciowe, dyski zewnętrzne USB/eSATA, aplikacje QTS, usługi SMB/NFS/WWW oraz pułapki SNMP rozdzielone według poziomu zdarzenia QTS (Error, Warning, pozostałe). Sprawdzone na TVS-473e i TS-251 z QTS 5.2; QuTS hero niesprawdzone. Pułapki wymagają snmptrapd z zabbix_trap_handler.sh na serwerze lub proxy Zabbix oraz ustawienia pułapek w QTS na ich adres - patrz README. Progi ustawia się w makrach szablonu. Strona projektu: https://github.com/grzegorzczesnik/zabbix-templates/tree/main/templates/servers/qnap
       vendor:
         name: 'Grzegorz Cześnik - grzegorz@net59.pl'
-        version: 5.3.0
+        version: 5.4.0
       groups:
         - name: Templates
       items:
@@ -277,7 +277,7 @@ zabbix_export:
                   return n;
             - type: DISCARD_UNCHANGED_HEARTBEAT
               parameters:
-                - 1h
+                - 5m
           master_item:
             key: qnap.proc.walk
           tags:
@@ -525,8 +525,30 @@ zabbix_export:
           history: 90d
           trends: '0'
           description: |
-            EN: Whether the NFS v2/v3 service is enabled in QTS (QTS-MIB nfsV2V3IsEnabled): 0 = No, 1 = Yes. Used by the trigger "NFS service is down" so that it stays silent on a NAS without NFS. NFS v4 has its own setting in QTS, which QTS 5.2 does not report over SNMP. OID: 1.3.6.1.4.1.55062.1.14.1.0
-            PL: Czy usługa NFS v2/v3 jest włączona w QTS (QTS-MIB nfsV2V3IsEnabled): 0 = No, 1 = Yes. Używane przez trigger "NFS service is down", żeby milczał na NAS-ie bez NFS. NFS v4 ma w QTS osobne ustawienie, którego QTS 5.2 nie podaje przez SNMP. OID: 1.3.6.1.4.1.55062.1.14.1.0
+            EN: Whether the NFS v2/v3 service is enabled in QTS (QTS-MIB nfsV2V3IsEnabled): 0 = No, 1 = Yes. Used with NFS v4 by the trigger "NFS service is down" so that it stays silent on a NAS without NFS. OID: 1.3.6.1.4.1.55062.1.14.1.0
+            PL: Czy usługa NFS v2/v3 jest włączona w QTS (QTS-MIB nfsV2V3IsEnabled): 0 = No, 1 = Yes. Używane razem z NFS v4 przez trigger "NFS service is down", żeby milczał na NAS-ie bez NFS. OID: 1.3.6.1.4.1.55062.1.14.1.0
+          valuemap:
+            name: 'QNAP Service Enabled'
+          preprocessing:
+            - type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 1d
+          tags:
+            - tag: component
+              value: application
+            - tag: scope
+              value: inventory
+        - uuid: 199a17feb5a34fc7aef67e0c0ffdac6b
+          name: 'Service status: NFS v4 enabled in QTS'
+          type: SNMP_AGENT
+          snmp_oid: 1.3.6.1.4.1.55062.1.14.2.0
+          key: qnap.nfs.v4.enabled
+          delay: 1h
+          history: 90d
+          trends: '0'
+          description: |
+            EN: Whether the NFS v4 service is enabled in QTS (QTS-MIB nfsV4IsEnabled): 0 = No, 1 = Yes. Used with NFS v2/v3 by the trigger "NFS service is down". Returned only by a direct GET, not by snmpwalk. OID: 1.3.6.1.4.1.55062.1.14.2.0
+            PL: Czy usługa NFS v4 jest włączona w QTS (QTS-MIB nfsV4IsEnabled): 0 = No, 1 = Yes. Używane razem z NFS v2/v3 przez trigger "NFS service is down". Zwracane tylko przez bezpośredni GET, nie przez snmpwalk. OID: 1.3.6.1.4.1.55062.1.14.2.0
           valuemap:
             name: 'QNAP Service Enabled'
           preprocessing:
@@ -1177,7 +1199,7 @@ zabbix_export:
                   return n;
             - type: DISCARD_UNCHANGED_HEARTBEAT
               parameters:
-                - 1h
+                - 5m
           master_item:
             key: qnap.proc.walk
           tags:
@@ -3025,10 +3047,10 @@ zabbix_export:
               delay: 30m
               value_type: FLOAT
               units: s
-              params: 'timeleft(//qnap.pool.free[{#SNMPINDEX}],7d,0)'
+              params: 'timeleft(//qnap.pool.free[{#SNMPINDEX}],{$POOL.FULL.TREND:"{#POOLID}"},0)'
               description: |
-                EN: Forecast time until storage pool {#POOLID} runs out of free space, from the linear trend of free space over the last 7 days (timeleft). Not decreasing (-1) means free space is not going down. Used by the trigger Will be full in less than N days.
-                PL: Prognozowany czas do zapełnienia puli pamięci {#POOLID}, z liniowego trendu wolnego miejsca z ostatnich 7 dni (timeleft). Not decreasing (-1) oznacza, że wolnego miejsca nie ubywa. Używany przez trigger Will be full in less than N days.
+                EN: Forecast time until storage pool {#POOLID} runs out of free space, from the linear trend of free space over the period {$POOL.FULL.TREND} (timeleft). Not decreasing (-1) means free space is not going down. Used by the trigger Will be full in less than N days.
+                PL: Prognozowany czas do zapełnienia puli pamięci {#POOLID}, z liniowego trendu wolnego miejsca z okresu {$POOL.FULL.TREND} (timeleft). Not decreasing (-1) oznacza, że wolnego miejsca nie ubywa. Używany przez trigger Will be full in less than N days.
               valuemap:
                 name: 'QNAP Time Until Full'
               preprocessing:
@@ -3122,8 +3144,8 @@ zabbix_export:
               url: '{$QNAP.WEB.SCHEME}://{HOST.CONN}:{$QNAP.WEB.PORT}/'
               priority: WARNING
               description: |
-                EN: Based on the free space trend of the last 7 days, storage pool {#POOLID} will run out of free space in less than {$POOL.FULL.DAYS.WARN:"{#POOLID}"} days. Check what is growing (snapshots, thin volumes) and plan a clean-up or an extension of the pool. The problem closes when the forecast is longer than twice the threshold.
-                PL: Według trendu wolnego miejsca z ostatnich 7 dni pula pamięci {#POOLID} zapełni się za mniej niż {$POOL.FULL.DAYS.WARN:"{#POOLID}"} dni. Sprawdź, co rośnie (migawki, wolumeny thin), i zaplanuj porządki albo powiększenie puli. Problem zamyka się, gdy prognoza przekroczy dwukrotność progu.
+                EN: Based on the free space trend of the period {$POOL.FULL.TREND:"{#POOLID}"}, storage pool {#POOLID} will run out of free space in less than {$POOL.FULL.DAYS.WARN:"{#POOLID}"} days. Check what is growing (snapshots, thin volumes) and plan a clean-up or an extension of the pool. The problem closes when the forecast is longer than twice the threshold.
+                PL: Według trendu wolnego miejsca z okresu {$POOL.FULL.TREND:"{#POOLID}"} pula pamięci {#POOLID} zapełni się za mniej niż {$POOL.FULL.DAYS.WARN:"{#POOLID}"} dni. Sprawdź, co rośnie (migawki, wolumeny thin), i zaplanuj porządki albo powiększenie puli. Problem zamyka się, gdy prognoza przekroczy dwukrotność progu.
               manual_close: 'YES'
               dependencies:
                 - name: 'Pool {#POOLID}: Critically low free space on {HOST.NAME}'
@@ -3925,10 +3947,10 @@ zabbix_export:
               delay: 30m
               value_type: FLOAT
               units: s
-              params: 'timeleft(//qnap.volume.free[{#SNMPINDEX}],7d,0)'
+              params: 'timeleft(//qnap.volume.free[{#SNMPINDEX}],{$VFS.FULL.TREND:"{#VOLUMENAME}"},0)'
               description: |
-                EN: Forecast time until volume {#VOLUMENAME} runs out of free space, from the linear trend of free space over the last 7 days (timeleft). Not decreasing (-1) means free space is not going down. Used by the trigger Will be full in less than N days.
-                PL: Prognozowany czas do zapełnienia wolumenu {#VOLUMENAME}, z liniowego trendu wolnego miejsca z ostatnich 7 dni (timeleft). Not decreasing (-1) oznacza, że wolnego miejsca nie ubywa. Używany przez trigger Will be full in less than N days.
+                EN: Forecast time until volume {#VOLUMENAME} runs out of free space, from the linear trend of free space over the period {$VFS.FULL.TREND} (timeleft). Not decreasing (-1) means free space is not going down. Used by the trigger Will be full in less than N days.
+                PL: Prognozowany czas do zapełnienia wolumenu {#VOLUMENAME}, z liniowego trendu wolnego miejsca z okresu {$VFS.FULL.TREND} (timeleft). Not decreasing (-1) oznacza, że wolnego miejsca nie ubywa. Używany przez trigger Will be full in less than N days.
               valuemap:
                 name: 'QNAP Time Until Full'
               preprocessing:
@@ -4029,8 +4051,8 @@ zabbix_export:
               url: '{$QNAP.WEB.SCHEME}://{HOST.CONN}:{$QNAP.WEB.PORT}/'
               priority: WARNING
               description: |
-                EN: Based on the free space trend of the last 7 days, volume {#VOLUMENAME} will run out of free space in less than {$VFS.FULL.DAYS.WARN:"{#VOLUMENAME}"} days. Check what is growing and plan a clean-up or an extension of the volume. The problem closes when the forecast is longer than twice the threshold.
-                PL: Według trendu wolnego miejsca z ostatnich 7 dni wolumen {#VOLUMENAME} zapełni się za mniej niż {$VFS.FULL.DAYS.WARN:"{#VOLUMENAME}"} dni. Sprawdź, co rośnie, i zaplanuj porządki albo powiększenie wolumenu. Problem zamyka się, gdy prognoza przekroczy dwukrotność progu.
+                EN: Based on the free space trend of the period {$VFS.FULL.TREND:"{#VOLUMENAME}"}, volume {#VOLUMENAME} will run out of free space in less than {$VFS.FULL.DAYS.WARN:"{#VOLUMENAME}"} days. Check what is growing and plan a clean-up or an extension of the volume. The problem closes when the forecast is longer than twice the threshold.
+                PL: Według trendu wolnego miejsca z okresu {$VFS.FULL.TREND:"{#VOLUMENAME}"} wolumen {#VOLUMENAME} zapełni się za mniej niż {$VFS.FULL.DAYS.WARN:"{#VOLUMENAME}"} dni. Sprawdź, co rośnie, i zaplanuj porządki albo powiększenie wolumenu. Problem zamyka się, gdy prognoza przekroczy dwukrotność progu.
               manual_close: 'YES'
               dependencies:
                 - name: '{{#VOLUMENAME}.regsub("^[[]Volume (.+), (Pool [0-9]+)[]]$", "\1 (\2)")}: Critically low free space on {HOST.NAME}'
@@ -4104,7 +4126,10 @@ zabbix_export:
           description: 'EN: Low free space in a storage pool (%). Can be set per pool with a context macro, e.g. {$POOL.FREE.MIN.WARN:"2"}. PL: Mało wolnego miejsca w puli pamięci (%). Można ustawić osobno dla puli makrem z kontekstem, np. {$POOL.FREE.MIN.WARN:"2"}.'
         - macro: '{$POOL.FULL.DAYS.WARN}'
           value: '30'
-          description: 'EN: Warn when a storage pool is forecast to be full within this many days, based on the free space trend of the last 7 days. Can be set per pool with a context macro, e.g. {$POOL.FULL.DAYS.WARN:"2"}. PL: Ostrzeżenie, gdy według trendu wolnego miejsca z ostatnich 7 dni pula pamięci zapełni się w ciągu tylu dni. Można ustawić osobno dla puli makrem z kontekstem, np. {$POOL.FULL.DAYS.WARN:"2"}.'
+          description: 'EN: Warn when a storage pool is forecast to be full within this many days, based on the free space trend of the period {$POOL.FULL.TREND}. Can be set per pool with a context macro, e.g. {$POOL.FULL.DAYS.WARN:"2"}. PL: Ostrzeżenie, gdy według trendu wolnego miejsca z okresu {$POOL.FULL.TREND} pula pamięci zapełni się w ciągu tylu dni. Można ustawić osobno dla puli makrem z kontekstem, np. {$POOL.FULL.DAYS.WARN:"2"}.'
+        - macro: '{$POOL.FULL.TREND}'
+          value: 7d
+          description: 'EN: Period of the free space trend used to forecast when a storage pool is full (timeleft), max. 31d (history of the free space item). Can be set per pool with a context macro, e.g. {$POOL.FULL.TREND:"2"}. PL: Okres trendu wolnego miejsca do prognozy zapełnienia puli pamięci (timeleft), maks. 31d (historia itemu wolnego miejsca). Można ustawić osobno dla puli makrem z kontekstem, np. {$POOL.FULL.TREND:"2"}.'
         - macro: '{$QNAP.APP.NAME.MATCHES}'
           value: '.*'
           description: 'EN: Regular expression: QTS applications to discover by name. PL: Wyrażenie regularne: aplikacje QTS odkrywane po nazwie.'
@@ -4182,7 +4207,10 @@ zabbix_export:
           description: 'EN: Low free space on a volume (%). Can be set per volume with a context macro.  PL: Mało wolnego miejsca na wolumenie (%). Można ustawić osobno dla wolumenu makrem z kontekstem.'
         - macro: '{$VFS.FULL.DAYS.WARN}'
           value: '30'
-          description: 'EN: Warn when a volume is forecast to be full within this many days, based on the free space trend of the last 7 days. Can be set per volume with a context macro. PL: Ostrzeżenie, gdy według trendu wolnego miejsca z ostatnich 7 dni wolumen zapełni się w ciągu tylu dni. Można ustawić osobno dla wolumenu makrem z kontekstem.'
+          description: 'EN: Warn when a volume is forecast to be full within this many days, based on the free space trend of the period {$VFS.FULL.TREND}. Can be set per volume with a context macro. PL: Ostrzeżenie, gdy według trendu wolnego miejsca z okresu {$VFS.FULL.TREND} wolumen zapełni się w ciągu tylu dni. Można ustawić osobno dla wolumenu makrem z kontekstem.'
+        - macro: '{$VFS.FULL.TREND}'
+          value: 7d
+          description: 'EN: Period of the free space trend used to forecast when a volume is full (timeleft), max. 31d (history of the free space item). Can be set per volume with a context macro, e.g. {$VFS.FULL.TREND:"[Volume VM_Data, Pool 1]"}. PL: Okres trendu wolnego miejsca do prognozy zapełnienia wolumenu (timeleft), maks. 31d (historia itemu wolnego miejsca). Można ustawić osobno dla wolumenu makrem z kontekstem, np. {$VFS.FULL.TREND:"[Volume VM_Data, Pool 1]"}.'
         - macro: '{$VOL.LATENCY.WARN}'
           value: '50'
           description: 'EN: Volume I/O latency threshold (ms) that must be exceeded for 15 minutes. Can be set per volume with a context macro, e.g. {$VOL.LATENCY.WARN:"[Volume Docker_Data, Pool 2]"}. PL: Próg opóźnienia I/O wolumenu (ms), który musi być przekroczony przez 15 minut. Można ustawić osobno dla wolumenu makrem z kontekstem, np. {$VOL.LATENCY.WARN:"[Volume Docker_Data, Pool 2]"}.'
@@ -4194,7 +4222,7 @@ zabbix_export:
               widgets:
                 - type: item
                   name: 'Device Model'
-                  width: '14'
+                  width: '13'
                   height: '3'
                   hide_header: 'YES'
                   fields:
@@ -4444,7 +4472,7 @@ zabbix_export:
                       value: qts_module
                 - type: item
                   name: 'CPU Model'
-                  x: '14'
+                  x: '13'
                   width: '16'
                   height: '3'
                   hide_header: 'YES'
@@ -4651,7 +4679,7 @@ zabbix_export:
                       value: '10'
                 - type: item
                   name: 'System Uptime'
-                  x: '30'
+                  x: '29'
                   width: '12'
                   height: '3'
                   hide_header: 'YES'
@@ -4763,8 +4791,8 @@ zabbix_export:
                       value: '1'
                 - type: item
                   name: 'Firmware Version'
-                  x: '42'
-                  width: '12'
+                  x: '41'
+                  width: '11'
                   height: '3'
                   hide_header: 'YES'
                   fields:
@@ -4856,8 +4884,8 @@ zabbix_export:
                       value: '90'
                 - type: item
                   name: 'ICMP Ping'
-                  x: '54'
-                  width: '9'
+                  x: '52'
+                  width: '10'
                   height: '3'
                   hide_header: 'YES'
                   fields:
@@ -4992,8 +5020,8 @@ zabbix_export:
                       value: '1'
                 - type: item
                   name: 'SNMP Availability'
-                  x: '63'
-                  width: '9'
+                  x: '62'
+                  width: '10'
                   height: '3'
                   hide_header: 'YES'
                   fields:
@@ -5452,12 +5480,24 @@ zabbix_export:
                     - type: STRING
                       name: primary_label
                       value: '{{ITEM.NAME}.regsub("^(.+): Time until full$", "\1")}'
+                    - type: INTEGER
+                      name: primary_label_size
+                      value: '16'
+                    - type: INTEGER
+                      name: primary_label_size_type
+                      value: '1'
                     - type: STRING
                       name: reference
                       value: EMWZF
                     - type: INTEGER
                       name: secondary_label_decimal_places
                       value: '0'
+                    - type: INTEGER
+                      name: secondary_label_size
+                      value: '16'
+                    - type: INTEGER
+                      name: secondary_label_size_type
+                      value: '1'
                     - type: STRING
                       name: thresholds.0.color
                       value: 43A047
@@ -5498,6 +5538,9 @@ zabbix_export:
                     - type: STRING
                       name: reference
                       value: ZRJWI
+                    - type: INTEGER
+                      name: secondary_label_decimal_places
+                      value: '0'
                     - type: STRING
                       name: thresholds.0.color
                       value: E53935
@@ -5804,7 +5847,7 @@ zabbix_export:
                       value: '0'
                 - type: item
                   x: '36'
-                  width: '18'
+                  width: '12'
                   height: '4'
                   hide_header: 'YES'
                   fields:
@@ -5816,7 +5859,7 @@ zabbix_export:
                       value: '14'
                     - type: INTEGER
                       name: desc_size
-                      value: '10'
+                      value: '6'
                     - type: ITEM
                       name: itemid.0
                       value:
@@ -5857,10 +5900,10 @@ zabbix_export:
                       value: '1'
                     - type: INTEGER
                       name: time_size
-                      value: '10'
+                      value: '7'
                     - type: INTEGER
                       name: value_size
-                      value: '30'
+                      value: '24'
                 - type: item
                   name: 'ICMP loss'
                   x: '36'
@@ -5917,11 +5960,14 @@ zabbix_export:
                       name: time_size
                       value: '10'
                     - type: INTEGER
+                      name: units_size
+                      value: '20'
+                    - type: INTEGER
                       name: value_size
                       value: '30'
                 - type: item
-                  x: '54'
-                  width: '18'
+                  x: '48'
+                  width: '12'
                   height: '4'
                   hide_header: 'YES'
                   fields:
@@ -5931,9 +5977,12 @@ zabbix_export:
                     - type: INTEGER
                       name: decimal_size
                       value: '14'
+                    - type: STRING
+                      name: description
+                      value: 'Service status: QTS web interface'
                     - type: INTEGER
                       name: desc_size
-                      value: '10'
+                      value: '6'
                     - type: ITEM
                       name: itemid.0
                       value:
@@ -5974,10 +6023,69 @@ zabbix_export:
                       value: '1'
                     - type: INTEGER
                       name: time_size
-                      value: '10'
+                      value: '7'
                     - type: INTEGER
                       name: value_size
-                      value: '30'
+                      value: '24'
+                - type: item
+                  x: '60'
+                  width: '12'
+                  height: '4'
+                  hide_header: 'YES'
+                  fields:
+                    - type: INTEGER
+                      name: decimal_places
+                      value: '0'
+                    - type: INTEGER
+                      name: decimal_size
+                      value: '14'
+                    - type: INTEGER
+                      name: desc_size
+                      value: '6'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: 'QNAP QTS by SNMP'
+                        key: 'net.tcp.service[tcp,,2049]'
+                    - type: INTEGER
+                      name: show.0
+                      value: '1'
+                    - type: INTEGER
+                      name: show.1
+                      value: '2'
+                    - type: INTEGER
+                      name: show.2
+                      value: '3'
+                    - type: INTEGER
+                      name: show.3
+                      value: '5'
+                    - type: STRING
+                      name: sparkline.color
+                      value: C8E6C9
+                    - type: STRING
+                      name: sparkline.time_period._reference
+                      value: DASHBOARD._timeperiod
+                    - type: INTEGER
+                      name: sparkline.width
+                      value: '2'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: E53935
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: 43A047
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '1'
+                    - type: INTEGER
+                      name: time_size
+                      value: '7'
+                    - type: INTEGER
+                      name: value_size
+                      value: '24'
             - name: 'Hardware Health'
               widgets:
                 - type: svggraph
@@ -6641,7 +6749,7 @@ zabbix_export:
               widgets:
                 - type: item
                   name: 'Running VMs'
-                  width: '14'
+                  width: '24'
                   height: '3'
                   hide_header: 'YES'
                   fields:
@@ -6738,9 +6846,112 @@ zabbix_export:
                       name: show_problems
                       value: '1'
                 - type: item
+                  name: Telnet
+                  'y': '15'
+                  width: '12'
+                  height: '3'
+                  hide_header: 'YES'
+                  fields:
+                    - type: INTEGER
+                      name: decimal_places
+                      value: '0'
+                    - type: INTEGER
+                      name: decimal_size
+                      value: '14'
+                    - type: STRING
+                      name: description
+                      value: Telnet
+                    - type: INTEGER
+                      name: desc_size
+                      value: '12'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: 'QNAP QTS by SNMP'
+                        key: qnap.telnet.enabled
+                    - type: INTEGER
+                      name: show.0
+                      value: '1'
+                    - type: INTEGER
+                      name: show.1
+                      value: '2'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: 43A047
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: E53935
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '1'
+                    - type: INTEGER
+                      name: units_bold
+                      value: '0'
+                    - type: INTEGER
+                      name: units_show
+                      value: '0'
+                    - type: INTEGER
+                      name: value_size
+                      value: '30'
+                - type: item
+                  name: SSH
+                  x: '12'
+                  'y': '15'
+                  width: '12'
+                  height: '3'
+                  hide_header: 'YES'
+                  fields:
+                    - type: INTEGER
+                      name: decimal_places
+                      value: '0'
+                    - type: INTEGER
+                      name: decimal_size
+                      value: '14'
+                    - type: STRING
+                      name: description
+                      value: SSH
+                    - type: INTEGER
+                      name: desc_size
+                      value: '12'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: 'QNAP QTS by SNMP'
+                        key: qnap.ssh.enabled
+                    - type: INTEGER
+                      name: show.0
+                      value: '1'
+                    - type: INTEGER
+                      name: show.1
+                      value: '2'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: 43A047
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: FBC02D
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '1'
+                    - type: INTEGER
+                      name: units_bold
+                      value: '0'
+                    - type: INTEGER
+                      name: units_show
+                      value: '0'
+                    - type: INTEGER
+                      name: value_size
+                      value: '30'
+                - type: item
                   name: 'Running containers'
-                  x: '14'
-                  width: '14'
+                  x: '24'
+                  width: '24'
                   height: '3'
                   hide_header: 'YES'
                   fields:
@@ -6777,9 +6988,10 @@ zabbix_export:
                       name: value_size
                       value: '35'
                 - type: item
-                  name: 'SNMP wrong community'
-                  x: '28'
-                  width: '14'
+                  name: FTP
+                  x: '24'
+                  'y': '15'
+                  width: '12'
                   height: '3'
                   hide_header: 'YES'
                   fields:
@@ -6791,7 +7003,7 @@ zabbix_export:
                       value: '14'
                     - type: STRING
                       name: description
-                      value: 'Wrong community (1h)'
+                      value: FTP
                     - type: INTEGER
                       name: desc_size
                       value: '12'
@@ -6799,7 +7011,7 @@ zabbix_export:
                       name: itemid.0
                       value:
                         host: 'QNAP QTS by SNMP'
-                        key: qnap.snmp.bad_community.1h
+                        key: qnap.ftp.enabled
                     - type: INTEGER
                       name: show.0
                       value: '1'
@@ -6814,7 +7026,7 @@ zabbix_export:
                       value: '0'
                     - type: STRING
                       name: thresholds.1.color
-                      value: E53935
+                      value: FBC02D
                     - type: STRING
                       name: thresholds.1.threshold
                       value: '1'
@@ -6826,7 +7038,7 @@ zabbix_export:
                       value: '0'
                     - type: INTEGER
                       name: value_size
-                      value: '35'
+                      value: '30'
                 - type: svggraph
                   name: 'VMs and containers'
                   x: '35'
@@ -6911,111 +7123,10 @@ zabbix_export:
                       name: tags.1.value
                       value: application
                 - type: item
-                  name: Telnet
-                  x: '42'
-                  width: '10'
-                  height: '3'
-                  hide_header: 'YES'
-                  fields:
-                    - type: INTEGER
-                      name: decimal_places
-                      value: '0'
-                    - type: INTEGER
-                      name: decimal_size
-                      value: '14'
-                    - type: STRING
-                      name: description
-                      value: Telnet
-                    - type: INTEGER
-                      name: desc_size
-                      value: '12'
-                    - type: ITEM
-                      name: itemid.0
-                      value:
-                        host: 'QNAP QTS by SNMP'
-                        key: qnap.telnet.enabled
-                    - type: INTEGER
-                      name: show.0
-                      value: '1'
-                    - type: INTEGER
-                      name: show.1
-                      value: '2'
-                    - type: STRING
-                      name: thresholds.0.color
-                      value: 43A047
-                    - type: STRING
-                      name: thresholds.0.threshold
-                      value: '0'
-                    - type: STRING
-                      name: thresholds.1.color
-                      value: E53935
-                    - type: STRING
-                      name: thresholds.1.threshold
-                      value: '1'
-                    - type: INTEGER
-                      name: units_bold
-                      value: '0'
-                    - type: INTEGER
-                      name: units_show
-                      value: '0'
-                    - type: INTEGER
-                      name: value_size
-                      value: '30'
-                - type: item
-                  name: FTP
-                  x: '52'
-                  width: '10'
-                  height: '3'
-                  hide_header: 'YES'
-                  fields:
-                    - type: INTEGER
-                      name: decimal_places
-                      value: '0'
-                    - type: INTEGER
-                      name: decimal_size
-                      value: '14'
-                    - type: STRING
-                      name: description
-                      value: FTP
-                    - type: INTEGER
-                      name: desc_size
-                      value: '12'
-                    - type: ITEM
-                      name: itemid.0
-                      value:
-                        host: 'QNAP QTS by SNMP'
-                        key: qnap.ftp.enabled
-                    - type: INTEGER
-                      name: show.0
-                      value: '1'
-                    - type: INTEGER
-                      name: show.1
-                      value: '2'
-                    - type: STRING
-                      name: thresholds.0.color
-                      value: 43A047
-                    - type: STRING
-                      name: thresholds.0.threshold
-                      value: '0'
-                    - type: STRING
-                      name: thresholds.1.color
-                      value: FBC02D
-                    - type: STRING
-                      name: thresholds.1.threshold
-                      value: '1'
-                    - type: INTEGER
-                      name: units_bold
-                      value: '0'
-                    - type: INTEGER
-                      name: units_show
-                      value: '0'
-                    - type: INTEGER
-                      name: value_size
-                      value: '30'
-                - type: item
                   name: 'FTP without TLS'
-                  x: '62'
-                  width: '10'
+                  x: '36'
+                  'y': '15'
+                  width: '12'
                   height: '3'
                   hide_header: 'YES'
                   fields:
@@ -7054,6 +7165,137 @@ zabbix_export:
                     - type: STRING
                       name: thresholds.1.threshold
                       value: '1'
+                    - type: INTEGER
+                      name: units_bold
+                      value: '0'
+                    - type: INTEGER
+                      name: units_show
+                      value: '0'
+                    - type: INTEGER
+                      name: value_size
+                      value: '30'
+                - type: item
+                  name: 'SNMP wrong community'
+                  x: '48'
+                  width: '24'
+                  height: '3'
+                  hide_header: 'YES'
+                  fields:
+                    - type: INTEGER
+                      name: decimal_places
+                      value: '0'
+                    - type: INTEGER
+                      name: decimal_size
+                      value: '14'
+                    - type: STRING
+                      name: description
+                      value: 'Wrong community (1h)'
+                    - type: INTEGER
+                      name: desc_size
+                      value: '12'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: 'QNAP QTS by SNMP'
+                        key: qnap.snmp.bad_community.1h
+                    - type: INTEGER
+                      name: show.0
+                      value: '1'
+                    - type: INTEGER
+                      name: show.1
+                      value: '2'
+                    - type: STRING
+                      name: thresholds.0.color
+                      value: 43A047
+                    - type: STRING
+                      name: thresholds.0.threshold
+                      value: '0'
+                    - type: STRING
+                      name: thresholds.1.color
+                      value: E53935
+                    - type: STRING
+                      name: thresholds.1.threshold
+                      value: '1'
+                    - type: INTEGER
+                      name: units_bold
+                      value: '0'
+                    - type: INTEGER
+                      name: units_show
+                      value: '0'
+                    - type: INTEGER
+                      name: value_size
+                      value: '35'
+                - type: item
+                  name: 'NFS v2/v3'
+                  x: '48'
+                  'y': '15'
+                  width: '12'
+                  height: '3'
+                  hide_header: 'YES'
+                  fields:
+                    - type: INTEGER
+                      name: decimal_places
+                      value: '0'
+                    - type: INTEGER
+                      name: decimal_size
+                      value: '14'
+                    - type: STRING
+                      name: description
+                      value: 'NFS v2/v3'
+                    - type: INTEGER
+                      name: desc_size
+                      value: '12'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: 'QNAP QTS by SNMP'
+                        key: qnap.nfs.enabled
+                    - type: INTEGER
+                      name: show.0
+                      value: '1'
+                    - type: INTEGER
+                      name: show.1
+                      value: '2'
+                    - type: INTEGER
+                      name: units_bold
+                      value: '0'
+                    - type: INTEGER
+                      name: units_show
+                      value: '0'
+                    - type: INTEGER
+                      name: value_size
+                      value: '30'
+                - type: item
+                  name: 'NFS v4'
+                  x: '60'
+                  'y': '15'
+                  width: '12'
+                  height: '3'
+                  hide_header: 'YES'
+                  fields:
+                    - type: INTEGER
+                      name: decimal_places
+                      value: '0'
+                    - type: INTEGER
+                      name: decimal_size
+                      value: '14'
+                    - type: STRING
+                      name: description
+                      value: 'NFS v4'
+                    - type: INTEGER
+                      name: desc_size
+                      value: '12'
+                    - type: ITEM
+                      name: itemid.0
+                      value:
+                        host: 'QNAP QTS by SNMP'
+                        key: qnap.nfs.v4.enabled
+                    - type: INTEGER
+                      name: show.0
+                      value: '1'
+                    - type: INTEGER
+                      name: show.1
+                      value: '2'
                     - type: INTEGER
                       name: units_bold
                       value: '0'
@@ -7227,13 +7469,13 @@ zabbix_export:
         - tag: scope
           value: security
     - uuid: 9d13dfccfe574f6f9fd9b3d58a37756e
-      expression: 'max(/QNAP QTS by SNMP/net.tcp.service[tcp,,2049],3m)=0 and last(/QNAP QTS by SNMP/qnap.nfs.enabled)=1 and {$QNAP.NFS.CONTROL}=1'
+      expression: 'max(/QNAP QTS by SNMP/net.tcp.service[tcp,,2049],3m)=0 and (last(/QNAP QTS by SNMP/qnap.nfs.enabled)=1 or last(/QNAP QTS by SNMP/qnap.nfs.v4.enabled)=1) and {$QNAP.NFS.CONTROL}=1'
       name: 'NFS service is down on {HOST.NAME}'
       opdata: 'Current state: {ITEM.VALUE}'
       priority: HIGH
       description: |
-        EN: The NFS file sharing service has not responded on TCP port 2049 for the last 3 minutes while QTS reports NFS v2/v3 as enabled; backups and clients using NFS (e.g. Proxmox) fail. Possible causes: the service hangs, a firewall blocks port 2049, or the NAS is overloaded. Check in QTS: Control Panel - Network & File Services - Win/Mac/NFS/WebDAV - NFS Service. On a NAS where NFS v2/v3 is disabled the trigger stays silent by itself; {$QNAP.NFS.CONTROL} = 0 on the host turns it off completely.
-        PL: Usługa udostępniania plików NFS nie odpowiada na porcie TCP 2049 przez ostatnie 3 minuty, choć QTS podaje, że NFS v2/v3 jest włączony; kopie i klienci korzystający z NFS (np. Proxmox) nie działają. Możliwe przyczyny: usługa się zawiesiła, firewall blokuje port 2049 albo NAS jest przeciążony. Sprawdź w QTS: Panel sterowania - Usługi sieciowe i plików - Win/Mac/NFS/WebDAV - Usługa NFS. Na NAS-ie z wyłączonym NFS v2/v3 trigger milczy sam; {$QNAP.NFS.CONTROL} = 0 na hoście wyłącza go całkowicie.
+        EN: The NFS file sharing service has not responded on TCP port 2049 for the last 3 minutes while QTS reports NFS v2/v3 or NFS v4 as enabled; backups and clients using NFS (e.g. Proxmox) fail. Possible causes: the service hangs, a firewall blocks port 2049, or the NAS is overloaded. Check in QTS: Control Panel - Network & File Services - Win/Mac/NFS/WebDAV - NFS Service. On a NAS where both NFS v2/v3 and NFS v4 are disabled the trigger stays silent by itself; {$QNAP.NFS.CONTROL} = 0 on the host turns it off completely.
+        PL: Usługa udostępniania plików NFS nie odpowiada na porcie TCP 2049 przez ostatnie 3 minuty, choć QTS podaje, że NFS v2/v3 albo NFS v4 jest włączony; kopie i klienci korzystający z NFS (np. Proxmox) nie działają. Możliwe przyczyny: usługa się zawiesiła, firewall blokuje port 2049 albo NAS jest przeciążony. Sprawdź w QTS: Panel sterowania - Usługi sieciowe i plików - Win/Mac/NFS/WebDAV - Usługa NFS. Na NAS-ie z wyłączonym NFS v2/v3 i NFS v4 trigger milczy sam; {$QNAP.NFS.CONTROL} = 0 na hoście wyłącza go całkowicie.
       dependencies:
         - name: 'Host is unavailable on {HOST.NAME}'
           expression: 'max(/QNAP QTS by SNMP/icmpping,3m)=0'

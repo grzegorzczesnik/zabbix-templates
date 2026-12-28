@@ -2,11 +2,20 @@
 
 An optimized, native SNMP template for QNAP NAS devices running QTS (tested on TVS-473e and TS-251 with QTS 5.2; QuTS hero not tested). Until version 4.5.0 it was named *SNMP QNAP TVS-473e*. Designed for production environments: SNMP polling of system health, storage and network, SNMP traps for QTS events, advanced JavaScript preprocessing, context macros and dependency trees to prevent alert fatigue.
 
-**Template version:** 5.3.0 (Release)  
+**Template version:** 5.4.0 (Release)  
 **Requires:** Zabbix 8.0+  
 **Author:** Grzegorz Cześnik (grzegorz@net59.pl)
 
 ---
+
+## ✅ What's New in Version 5.4.0 (vs 5.3.0)
+
+Nothing from 5.3.0 is removed and no item key or tag of 5.3.0 changes; import over 5.3.0 adds one item and two macros, changes the formulas of the two *Time until full* item prototypes and the expression of *NFS service is down*. Checked on TVS-473e and TS-251 (QTS 5.2).
+* **Trend period of the fill-up forecast as a macro:** `{$POOL.FULL.TREND}` and `{$VFS.FULL.TREND}` (default `7d`, as before) set the period of the free space trend used by *Pool {#POOLID}: Time until full* and *{volume}: Time until full*; context per pool or volume, e.g. `{$VFS.FULL.TREND:"[Volume VM_Data, Pool 1]"}`. Up to `31d` (the history of *Free space*). Checked: with the default all forecasts stay the same; a host macro `14d` for one volume on TVS-473e changed only that volume (19d 15h → 13d 3h), removing it brought the 7-day value back.
+* **NFS v4:** item *Service status: NFS v4 enabled in QTS* (QTS-MIB `14.2`, `nfsV4IsEnabled`, every hour). *NFS service is down* now fires when TCP port 2049 does not answer while QTS reports NFS v2/v3 **or** NFS v4 as enabled, so a NAS that serves NFS v4 only is covered. Checked with `snmpget` and in Zabbix: TVS-473e – both flags 1, TS-251 – both 0. Expression test: port down with only NFS v4 enabled → problem; port down with both flags 0 → no problem; port up → no problem.
+* **Dashboard:** *System Overview* – top row widths rebalanced, so the CPU model and the ping / SNMP dates are no longer cut; *Network & Services* – NFS port tile next to SMB and QTS web, smaller value, time and description fonts in these three tiles, smaller unit in *ICMP loss*; *Services* – new tiles *SSH* (yellow when on), *NFS v2/v3* and *NFS v4*, all six service tiles in one row at the bottom, the three counters wider at the top; *Storage: Logical* – fixed label size in *Time until full* (long volume names and *Not decreasing* are no longer cut, pools and volumes in one size), no decimals in *Pool status*.
+* **Graph *VMs and containers*:** *Virtualization: Running VMs* and *Containers: Running containers* keep every reading (*Discard unchanged with heartbeat* `5m`, was `1h`), so the graph has data for periods shorter than an hour. The triggers on these items are closed manually, so they behave as before.
+* **Checked and left out:** dependencies of the value triggers (temperatures, drives, space) on *No SNMP data collection*. Without new SNMP data `last()` keeps the last state and time-based functions become *Unknown*, so no new problems appear; the host and `nodata` triggers already depend on *Host is unavailable* → *No SNMP data collection*.
 
 ## ✅ What's New in Version 5.3.0 (vs 5.2.0)
 
@@ -136,6 +145,13 @@ Versions 3.1.0–3.4.0 were internal work versions and were not published; 4.0.0
 Full list: [CHANGELOG.md](CHANGELOG.md).
 
 ---
+
+## ⬆️ Upgrade notes (5.3.0 → 5.4.0)
+
+* **Import over 5.3.0** with *Create new* and *Update existing*; mark *Template dashboards* to get the dashboard changes. Nothing is removed, history is kept.
+* **Fill-up forecast:** nothing changes with the default `7d`. Host macros `{$VFS.FULL.DAYS.WARN:"…"}` / `{$POOL.FULL.DAYS.WARN:"…"}` stay as they are. An open *Will be full* problem keeps the name it got when it was raised.
+* **NAS that serves NFS v4 only:** *NFS service is down* can now fire there (up to an hour after the import, when the new item has its first value). Set `{$QNAP.NFS.CONTROL}` = 0 on the host if that NAS should not be watched.
+* **History:** the two items *Running VMs* and *Running containers* now store every 5-minute reading (288 values a day each).
 
 ## ⬆️ Upgrade notes (5.2.0 → 5.3.0)
 
@@ -308,13 +324,14 @@ Volume, pool and interface macros support context, so you can set thresholds for
 | `{$NET.IF.UTIL.MAX}` | `80` | Interface utilization threshold (%), inbound or outbound, as a 10-minute minimum. |
 | `{$POOL.FREE.MIN.CRIT}` | `10` | Critically low free space in a storage pool (%). |
 | `{$POOL.FREE.MIN.WARN}` | `20` | Low free space in a storage pool (%). |
-| `{$POOL.FULL.DAYS.WARN}` | `30` | Warn when a pool is forecast to be full within this many days (trend of the last 7 days). Context per pool. |
+| `{$POOL.FULL.DAYS.WARN}` | `30` | Warn when a pool is forecast to be full within this many days (trend of the period `{$POOL.FULL.TREND}`). Context per pool. |
+| `{$POOL.FULL.TREND}` | `7d` | Period of the free space trend used to forecast when a pool is full (`timeleft`), max. `31d` (history of *Free space*). Context per pool. |
 | `{$QNAP.APP.NAME.MATCHES}` | `.*` | Regular expression: QTS applications to discover by name (*QTS Application Discovery*). |
 | `{$QNAP.APP.NAME.NOT_MATCHES}` | `CHANGE_IF_NEEDED` | Regular expression: QTS applications to skip by name, e.g. `^(ClamAV\|MalwareRemover)$`. |
 | `{$QNAP.DRIVE.ENC.EXCLUDE}` | `^33$` | Regular expression of QNAP enclosure IDs skipped by *Physical Drive Discovery* (33 = USB on QTS 5.2). |
 | `{$QNAP.DRIVE.ENC.USB}` | `^33$` | Regular expression of QNAP enclosure IDs treated as USB by *USB Drive Hardware Discovery* (33 = USB on QTS 5.2). |
 | `{$QNAP.FTP.CONTROL}` | `1` | Alert when FTP without encryption or anonymous FTP is enabled in QTS (only while FTP is enabled): 1 = yes, 0 = no. Set 0 on the host if it is used on purpose. |
-| `{$QNAP.NFS.CONTROL}` | `1` | Alert when the NFS service (TCP port 2049) is down while QTS reports NFS v2/v3 as enabled: 1 = yes, 0 = no. Since 5.1.0 a NAS with NFS v2/v3 disabled needs no change. |
+| `{$QNAP.NFS.CONTROL}` | `1` | Alert when the NFS service (TCP port 2049) is down while QTS reports NFS v2/v3 or NFS v4 as enabled: 1 = yes, 0 = no. A NAS with both disabled needs no change. |
 | `{$QNAP.PROC.NAME.MATCHES}` | `^(RTRR\|dataBackupd\|qsyncsrvd\|mysqld\|smbd\|upsd\|Plex Media Serv)$` | Regular expression: names of QTS processes to monitor (*Process Discovery*), as in `hrSWRunName`, max. 15 characters. |
 | `{$QNAP.PROC.NAME.NOT_MATCHES}` | `CHANGE_IF_NEEDED` | Regular expression: names of QTS processes to skip. |
 | `{$QNAP.SNMP.BADCOMM.MAX}` | `0` | Number of SNMP requests with a wrong community within 1 hour (*SNMP: Requests with wrong community per hour*) above which *SNMP requests with a wrong community* is raised. |
@@ -334,7 +351,8 @@ Volume, pool and interface macros support context, so you can set thresholds for
 | `{$TEMP.SYSTEM.CRIT}` | `65` | Critical system (motherboard) temperature (°C). |
 | `{$VFS.FREE.MIN.CRIT}` | `10` | Critically low free space on a volume (%). |
 | `{$VFS.FREE.MIN.WARN}` | `20` | Low free space on a volume (%). |
-| `{$VFS.FULL.DAYS.WARN}` | `30` | Warn when a volume is forecast to be full within this many days (trend of the last 7 days). Context per volume. |
+| `{$VFS.FULL.DAYS.WARN}` | `30` | Warn when a volume is forecast to be full within this many days (trend of the period `{$VFS.FULL.TREND}`). Context per volume. |
+| `{$VFS.FULL.TREND}` | `7d` | Period of the free space trend used to forecast when a volume is full (`timeleft`), max. `31d` (history of *Free space*). Context per volume. |
 | `{$VOL.LATENCY.WARN}` | `50` | Volume I/O latency threshold (ms) that must be exceeded for 15 minutes. Context per volume, e.g. `{$VOL.LATENCY.WARN:"[Volume Docker_Data, Pool 2]"}`. |
 
 **SNMP community:** keep it out of the template. Set the host SNMP interface community to `{$SNMP_COMMUNITY}` and define that macro on the host as *Secret text*. Do not use `public`.
@@ -372,7 +390,7 @@ All trigger names end with `on {HOST.NAME}` (omitted below). `{volume}` stands f
 | Template | `High ICMP ping loss` | Warning | performance |  |  |
 | Template | `High ICMP ping response time` | Warning | performance |  |  |
 | Template | `SMB service is down` | High | availability |  |  |
-| Template | `NFS service is down` | High | availability |  | only when QTS reports NFS v2/v3 enabled; off with `{$QNAP.NFS.CONTROL}` = 0 |
+| Template | `NFS service is down` | High | availability |  | only when QTS reports NFS v2/v3 or NFS v4 enabled; off with `{$QNAP.NFS.CONTROL}` = 0 |
 | Template | `UPS is not detected` | Average | availability |  | off with `{$QNAP.UPS.CONTROL}` = 0; depends on *No SNMP data collection* |
 | Template | `UPS battery charge is below the warning level` | High | capacity |  | depends on *UPS is not detected*; not tested on battery |
 | Template | `High UPS load (>{$QNAP.UPS.LOAD.MAX}% for 15m)` | Warning | performance |  | depends on *UPS is not detected* |
@@ -452,10 +470,10 @@ Built-in multi-page dashboard (slideshow can be started manually):
 * **Storage: Physical:** SMART status honeycomb (all drives, including M.2 on QM2 cards), drive temperature graph with trigger lines, hottest drives.
 * **Storage: SMART:** three tables, one row per `/dev` device and attribute: *SMART error counters* (red from 1), *Reallocated sectors and NVMe wear* (yellow from 1 reallocated sector; NVMe yellow from 70 %, red from 80 %) and *Drive age and NVMe health* (power-on time yellow from 5 years, orange from 7 years; available spare; unsafe shutdowns).
 * **Storage: Logical:** RAID group status and space utilization of volumes and pools, free space per pool and per volume, IOPS and latency graphs, time until full per pool and per volume; *Pool status* honeycomb.
-* **Network & Services:** interface status, mirrored traffic graph (in above, out below zero), *Interface Health* (speed and errors per port; yellow on any error, red from 2 errors/s), SMB and QTS web availability, ping response time graph and packet loss.
+* **Network & Services:** interface status, mirrored traffic graph (in above, out below zero), *Interface Health* (speed and errors per port; yellow on any error, red from 2 errors/s), SMB, QTS web and NFS availability, ping response time graph and packet loss.
 * **Hardware Health:** CPU and system temperature over time, per-core utilization, fan status and speed.
 * **UPS:** model, connection, status, manufacture date, battery type and warning level; gauges for battery charge and load; graph of battery charge and load with UPS problems marked; UPS problems (tag `component: power`).
-* **Services:** running VMs and containers, wrong community requests in the last hour, Telnet, FTP and FTP without TLS tiles; *Processes* honeycomb (red at 0); graphs of VMs and containers and of wrong community requests; *Service problems* (tag `scope: security` or `component: application`).
+* **Services:** running VMs and containers, wrong community requests in the last hour; Telnet, SSH, FTP, FTP without TLS, NFS v2/v3 and NFS v4 tiles; *Processes* honeycomb (red at 0); graphs of VMs and containers and of wrong community requests; *Service problems* (tag `scope: security` or `component: application`).
 
 ---
 
@@ -486,7 +504,7 @@ Built-in multi-page dashboard (slideshow can be started manually):
 | *Storage Pool Discovery* finds nothing or its items are *Not supported* | Not seen so far: the QTS-MIB pool table answers on TVS-473e (QTS 5.2) and TS-251. An older QTS version may not have it | Check with `snmpwalk -v2c -c '<COMMUNITY>' <NAS-IP> 1.3.6.1.4.1.55062.1.10.7.1.2` – it must list the pools. If not, disable the rule on that host |
 | Pool free space differs from volume free space | A pool holds volumes, snapshots and reserved space – two different measurements | Expected |
 | Dashboard colours do not follow a threshold changed on the host (e.g. `{$TEMP.CPU.CRIT}`) | Thresholds in dashboard widgets are fixed numbers, not macros | Edit the widget thresholds in the template dashboard as well |
-| *Will be full in less than N days* does not fire right after linking, or fires after a one-off large copy | `timeleft()` extrapolates the free space trend of the last 7 days | Expected; it closes by itself when the forecast is longer than twice the threshold, which after a one-off copy or clean-up can take up to 7 days (the old values must leave the 7-day window); after a clean-up you can close it manually. *Time until full* shows the current forecast |
+| *Will be full in less than N days* does not fire right after linking, or fires after a one-off large copy | `timeleft()` extrapolates the free space trend of the period `{$VFS.FULL.TREND}` / `{$POOL.FULL.TREND}` (default 7 days) | Expected; it closes by itself when the forecast is longer than twice the threshold, which after a one-off copy or clean-up can take as long as the trend period (the old values must leave the window); after a clean-up you can close it manually. *Time until full* shows the current forecast |
 | *Open QTS* opens the wrong address | The link uses `{HOST.CONN}` (address of the host SNMP interface), `{$QNAP.WEB.SCHEME}` and `{$QNAP.WEB.PORT}` | Set the two macros on the host; the SNMP interface must use the address under which QTS is reachable from your browser |
 | *Status is not Ready* fires for a short operation (e.g. a volume check) | Only `Ready` was observed (17 volumes); other QTS status texts are not known, so every other text raises the problem | Close it manually if expected; report the status text so it can be handled |
 | *Memory: Available* is *Not supported* or shows a wrong value | Not seen so far: index 11 of `hrStorage` is *Available memory* on TVS-473e (QTS 5.2) and TS-251. Another QTS version or model may have no such entry or have it at another index | Check with `snmpget -v2c -c '<COMMUNITY>' <NAS-IP> 1.3.6.1.2.1.25.2.3.1.3.11` – the answer must be `"Available memory"`. If not, disable *Memory: Available*, *Memory utilization* and *High memory utilization* on that host |
@@ -539,7 +557,8 @@ Built-in multi-page dashboard (slideshow can be started manually):
 | UPS data items have no new values on a NAS without a UPS or with the UPS unplugged | Not tested what QTS-MIB `13.2`–`13.9` return then; preprocessing discards errors and empty values, so the items stay supported without new data | Expected; set `{$QNAP.UPS.CONTROL}` = 0 on a NAS without a UPS |
 | UPS connected over the network (*Network UPS slave*) not tested | Only UPS units on USB were checked | Report the values of `13.1` and `12.20` |
 | `snmpwalk` shows no UPS model, load or battery | QTS-MIB `13.2`–`13.9` answer only a direct GET (checked on both NAS) | Use `snmpget … 1.3.6.1.4.1.55062.1.13.2.0`; Zabbix items use GET |
-| *NFS service is down* does not fire on a NAS that serves NFS v4 only | The flag `nfsV2V3IsEnabled` covers NFS v2/v3; the NFS v4 flag (`14.2`) is not shown by `snmpwalk` and was not checked with a direct GET | Limitation; keep NFS v2/v3 enabled or watch *Service status: NFS (file sharing)* |
+| `snmpwalk` shows no NFS v2/v3 or NFS v4 flag | QTS-MIB `14.1` and `14.2` answer only a direct GET (checked on both NAS) | Use `snmpget … 1.3.6.1.4.1.55062.1.14.2.0`; Zabbix items use GET |
+| A trend period longer than `31d` gives the same forecast as `31d` | `timeleft()` reads the history of *Free space*, which is kept for 31 days | Do not set more than `31d`, or raise the history of the free space prototypes |
 | *Thin volume* of a static volume not verified | No static volume on the test NAS; by the MIB (`volumeThin`: no/yes) a static volume is 0 | Report if a static volume shows *Yes (thin)* |
 | *SNMP requests with a wrong community* does not say who asks | `snmpInBadCommunityNames` is only a counter; the source address is not in SNMP | Check Zabbix network discovery rules with SNMP checks (the source on TVS-473e), other monitoring systems, scripts and the SNMP access rules of QTS; the NAS firewall log may show the source |
 | *Number of running VMs decreased* after a restart from inside the VM or a planned stop | The count is taken every 5 minutes from the process list; a restart that takes longer than one check is seen as a stop | Expected; close the problem manually |
@@ -572,11 +591,20 @@ See [CHANGELOG.md](CHANGELOG.md).
 
 Zoptymalizowany, natywny szablon SNMP dla serwerów NAS firmy QNAP (testowany na modelach TVS-473e oraz TS-251). Zaprojektowany dla środowisk produkcyjnych: odpytywanie SNMP stanu systemu, pamięci masowej i sieci, pułapki SNMP ze zdarzeniami QTS, preprocessing JavaScript, makra z kontekstem oraz drzewa zależności, aby zapobiegać fałszywym alarmom.
 
-**Wersja szablonu:** 5.3.0 (Release)  
+**Wersja szablonu:** 5.4.0 (Release)  
 **Wymagania:** Zabbix 8.0+  
 **Autor:** Grzegorz Cześnik (grzegorz@net59.pl)
 
 ---
+
+## ✅ Co nowego w wersji 5.4.0 (względem 5.3.0)
+
+Nic z 5.3.0 nie jest usuwane, żaden klucz itemu ani tag z 5.3.0 się nie zmienia; import na 5.3.0 dodaje jeden item i dwa makra, zmienia formuły dwóch prototypów *Time until full* i wyrażenie triggera *NFS service is down*. Sprawdzone na TVS-473e i TS-251 (QTS 5.2).
+* **Okres trendu prognozy zapełnienia jako makro:** `{$POOL.FULL.TREND}` i `{$VFS.FULL.TREND}` (domyślnie `7d`, jak dotąd) ustawiają okres trendu wolnego miejsca dla *Pool {#POOLID}: Time until full* i *{wolumen}: Time until full*; kontekst dla puli albo wolumenu, np. `{$VFS.FULL.TREND:"[Volume VM_Data, Pool 1]"}`. Maksymalnie `31d` (historia *Free space*). Sprawdzone: przy wartości domyślnej prognozy się nie zmieniły; makro hosta `14d` dla jednego wolumenu na TVS-473e zmieniło tylko ten wolumen (19d 15h → 13d 3h), po usunięciu wróciła wartość z 7 dni.
+* **NFS v4:** item *Service status: NFS v4 enabled in QTS* (QTS-MIB `14.2`, `nfsV4IsEnabled`, co godzinę). *NFS service is down* zgłasza się teraz, gdy port TCP 2049 nie odpowiada, a QTS podaje, że włączony jest NFS v2/v3 **albo** NFS v4, więc NAS udostępniający tylko NFS v4 też jest objęty. Sprawdzone przez `snmpget` i w Zabbixie: TVS-473e – obie flagi 1, TS-251 – obie 0. Test wyrażenia: port nie odpowiada i włączony tylko NFS v4 → problem; port nie odpowiada i obie flagi 0 → brak problemu; port odpowiada → brak problemu.
+* **Dashboard:** *System Overview* – nowy podział szerokości górnego rzędu, więc model CPU i daty ping / SNMP nie są już obcinane; *Network & Services* – kafelek portu NFS obok SMB i WWW QTS, mniejsza czcionka wartości, czasu i opisu w tych trzech kafelkach, mniejsza jednostka w *ICMP loss*; *Services* – nowe kafelki *SSH* (żółty, gdy włączony), *NFS v2/v3* i *NFS v4*, sześć kafelków usług w jednym rzędzie na dole, trzy liczniki szersze na górze; *Storage: Logical* – stały rozmiar etykiet w *Time until full* (długie nazwy wolumenów i *Not decreasing* nie są już obcinane, pule i wolumeny jednym rozmiarem), bez miejsc po przecinku w *Pool status*.
+* **Wykres *VMs and containers*:** *Virtualization: Running VMs* i *Containers: Running containers* zapisują każdy odczyt (*Discard unchanged with heartbeat* `5m`, było `1h`), więc wykres ma dane także dla okresów krótszych niż godzina. Triggery na tych itemach są zamykane ręcznie, więc działają jak dotąd.
+* **Sprawdzone i pominięte:** zależności triggerów wartości (temperatury, dyski, miejsce) od *No SNMP data collection*. Bez nowych danych SNMP `last()` zostaje w ostatnim stanie, a funkcje z oknem czasowym przechodzą w *Unknown*, więc nowe problemy nie powstają; triggery hosta i `nodata` już zależą od *Host is unavailable* → *No SNMP data collection*.
 
 ## ✅ Co nowego w wersji 5.3.0 (względem 5.2.0)
 
@@ -706,6 +734,13 @@ Wersje 3.1.0–3.4.0 były wewnętrznymi wersjami roboczymi i nie zostały opubl
 Pełna lista: [CHANGELOG.md](CHANGELOG.md).
 
 ---
+
+## ⬆️ Uwagi do aktualizacji (5.3.0 → 5.4.0)
+
+* **Import na 5.3.0** z *Create new* i *Update existing*; zaznacz *Template dashboards*, żeby dostać zmiany dashboardu. Nic nie jest usuwane, historia zostaje.
+* **Prognoza zapełnienia:** przy domyślnym `7d` nic się nie zmienia. Makra hosta `{$VFS.FULL.DAYS.WARN:"…"}` / `{$POOL.FULL.DAYS.WARN:"…"}` zostają bez zmian. Otwarty problem *Will be full* zachowuje nazwę z chwili powstania.
+* **NAS udostępniający tylko NFS v4:** *NFS service is down* może się tam teraz zgłosić (do godziny po imporcie, gdy nowy item dostanie pierwszą wartość). Ustaw na hoście `{$QNAP.NFS.CONTROL}` = 0, jeśli ten NAS nie ma być pilnowany.
+* **Historia:** itemy *Running VMs* i *Running containers* zapisują teraz każdy odczyt co 5 minut (po 288 wartości dziennie).
 
 ## ⬆️ Uwagi do aktualizacji (5.2.0 → 5.3.0)
 
@@ -878,13 +913,14 @@ Makra dla wolumenów, pul i interfejsów obsługują kontekst, więc próg dla p
 | `{$NET.IF.UTIL.MAX}` | `80` | Próg wykorzystania interfejsu (%), wejście lub wyjście, jako minimum z 10 minut. |
 | `{$POOL.FREE.MIN.CRIT}` | `10` | Krytycznie mało wolnego miejsca w puli pamięci (%). |
 | `{$POOL.FREE.MIN.WARN}` | `20` | Mało wolnego miejsca w puli pamięci (%). |
-| `{$POOL.FULL.DAYS.WARN}` | `30` | Ostrzeżenie, gdy według prognozy pula zapełni się w ciągu tylu dni (trend z ostatnich 7 dni). Kontekst dla puli. |
+| `{$POOL.FULL.DAYS.WARN}` | `30` | Ostrzeżenie, gdy według prognozy pula zapełni się w ciągu tylu dni (trend z okresu `{$POOL.FULL.TREND}`). Kontekst dla puli. |
+| `{$POOL.FULL.TREND}` | `7d` | Okres trendu wolnego miejsca do prognozy zapełnienia puli (`timeleft`), maks. `31d` (historia *Free space*). Kontekst dla puli. |
 | `{$QNAP.APP.NAME.MATCHES}` | `.*` | Wyrażenie regularne: aplikacje QTS odkrywane po nazwie (*QTS Application Discovery*). |
 | `{$QNAP.APP.NAME.NOT_MATCHES}` | `CHANGE_IF_NEEDED` | Wyrażenie regularne: aplikacje QTS pomijane po nazwie, np. `^(ClamAV\|MalwareRemover)$`. |
 | `{$QNAP.DRIVE.ENC.EXCLUDE}` | `^33$` | Wyrażenie regularne ID jednostek QNAP pomijanych przez *Physical Drive Discovery* (33 = USB w QTS 5.2). |
 | `{$QNAP.DRIVE.ENC.USB}` | `^33$` | Wyrażenie regularne ID jednostek QNAP traktowanych jako USB przez *USB Drive Hardware Discovery* (33 = USB w QTS 5.2). |
 | `{$QNAP.FTP.CONTROL}` | `1` | Alarm, gdy w QTS jest włączony FTP bez szyfrowania albo anonimowy FTP (tylko przy włączonym FTP): 1 = tak, 0 = nie. Ustaw 0 na hoście, jeśli jest używany celowo. |
-| `{$QNAP.NFS.CONTROL}` | `1` | Alarm, gdy usługa NFS (port TCP 2049) nie działa, a QTS podaje, że NFS v2/v3 jest włączony: 1 = tak, 0 = nie. Od 5.1.0 NAS z wyłączonym NFS v2/v3 nie wymaga zmiany. |
+| `{$QNAP.NFS.CONTROL}` | `1` | Alarm, gdy usługa NFS (port TCP 2049) nie działa, a QTS podaje, że NFS v2/v3 albo NFS v4 jest włączony: 1 = tak, 0 = nie. NAS z wyłączonymi oboma nie wymaga zmiany. |
 | `{$QNAP.PROC.NAME.MATCHES}` | `^(RTRR\|dataBackupd\|qsyncsrvd\|mysqld\|smbd\|upsd\|Plex Media Serv)$` | Wyrażenie regularne: nazwy monitorowanych procesów QTS (*Process Discovery*), jak w `hrSWRunName`, maks. 15 znaków. |
 | `{$QNAP.PROC.NAME.NOT_MATCHES}` | `CHANGE_IF_NEEDED` | Wyrażenie regularne: pomijane nazwy procesów QTS. |
 | `{$QNAP.SNMP.BADCOMM.MAX}` | `0` | Liczba zapytań SNMP ze złym community w ciągu godziny (*SNMP: Requests with wrong community per hour*), powyżej której powstaje *SNMP requests with a wrong community*. |
@@ -904,7 +940,8 @@ Makra dla wolumenów, pul i interfejsów obsługują kontekst, więc próg dla p
 | `{$TEMP.SYSTEM.CRIT}` | `65` | Krytyczna temperatura systemu (płyty głównej) (°C). |
 | `{$VFS.FREE.MIN.CRIT}` | `10` | Krytycznie mało wolnego miejsca na wolumenie (%). |
 | `{$VFS.FREE.MIN.WARN}` | `20` | Mało wolnego miejsca na wolumenie (%). |
-| `{$VFS.FULL.DAYS.WARN}` | `30` | Ostrzeżenie, gdy według prognozy wolumen zapełni się w ciągu tylu dni (trend z ostatnich 7 dni). Kontekst dla wolumenu. |
+| `{$VFS.FULL.DAYS.WARN}` | `30` | Ostrzeżenie, gdy według prognozy wolumen zapełni się w ciągu tylu dni (trend z okresu `{$VFS.FULL.TREND}`). Kontekst dla wolumenu. |
+| `{$VFS.FULL.TREND}` | `7d` | Okres trendu wolnego miejsca do prognozy zapełnienia wolumenu (`timeleft`), maks. `31d` (historia *Free space*). Kontekst dla wolumenu. |
 | `{$VOL.LATENCY.WARN}` | `50` | Próg opóźnienia I/O wolumenu (ms), który musi być przekroczony przez 15 minut. Kontekst dla wolumenu, np. `{$VOL.LATENCY.WARN:"[Volume Docker_Data, Pool 2]"}`. |
 
 **Community SNMP:** nie trzymaj go w szablonie. W interfejsie SNMP hosta ustaw community na `{$SNMP_COMMUNITY}`, a makro zdefiniuj na hoście jako *Secret text*. Nie używaj `public`.
@@ -942,7 +979,7 @@ Wszystkie nazwy triggerów kończą się na `on {HOST.NAME}` (pominięte poniże
 | Template | `High ICMP ping loss` | Warning | performance |  |  |
 | Template | `High ICMP ping response time` | Warning | performance |  |  |
 | Template | `SMB service is down` | High | availability |  |  |
-| Template | `NFS service is down` | High | availability |  | tylko gdy QTS podaje włączony NFS v2/v3; wyłączany `{$QNAP.NFS.CONTROL}` = 0 |
+| Template | `NFS service is down` | High | availability |  | tylko gdy QTS podaje włączony NFS v2/v3 albo NFS v4; wyłączany `{$QNAP.NFS.CONTROL}` = 0 |
 | Template | `UPS is not detected` | Average | availability |  | wyłączany `{$QNAP.UPS.CONTROL}` = 0; zależy od *No SNMP data collection* |
 | Template | `UPS battery charge is below the warning level` | High | capacity |  | zależy od *UPS is not detected*; niesprawdzony przy pracy na baterii |
 | Template | `High UPS load (>{$QNAP.UPS.LOAD.MAX}% for 15m)` | Warning | performance |  | zależy od *UPS is not detected* |
@@ -1022,10 +1059,10 @@ Wbudowany, wielostronicowy dashboard (pokaz slajdów można włączyć ręcznie)
 * **Storage: Physical:** statusy SMART na kafelkach Honeycomb (wszystkie dyski, także M.2 na kartach QM2), wykres temperatur dysków z liniami progów, najgorętsze dyski.
 * **Storage: SMART:** trzy tabele, jeden wiersz na urządzenie `/dev` i atrybut: *SMART error counters* (czerwone od 1), *Reallocated sectors and NVMe wear* (żółte od 1 realokowanego sektora; NVMe żółte od 70 %, czerwone od 80 %) i *Drive age and NVMe health* (czas pracy żółty od 5 lat, pomarańczowy od 7 lat; zapas komórek; nieczyste wyłączenia).
 * **Storage: Logical:** status grup RAID i zajętość wolumenów i pul, wolne miejsce każdej puli i każdego wolumenu, wykresy IOPS i opóźnienia, czas do zapełnienia każdej puli i każdego wolumenu; kafelki *Pool status*.
-* **Network & Services:** status interfejsów, lustrzany wykres ruchu (przychodzący nad zerem, wychodzący pod zerem), *Interface Health* (prędkość i błędy każdego portu; żółty przy każdym błędzie, czerwony od 2 błędów/s), dostępność SMB i WWW QTS, wykres czasu odpowiedzi pingu i strata pakietów.
+* **Network & Services:** status interfejsów, lustrzany wykres ruchu (przychodzący nad zerem, wychodzący pod zerem), *Interface Health* (prędkość i błędy każdego portu; żółty przy każdym błędzie, czerwony od 2 błędów/s), dostępność SMB, WWW QTS i NFS, wykres czasu odpowiedzi pingu i strata pakietów.
 * **Hardware Health:** temperatura CPU i systemu w czasie, obciążenie rdzeni, status i prędkość wentylatorów.
 * **UPS:** model, połączenie, status, data produkcji, typ baterii i próg ostrzeżenia; wskaźniki naładowania baterii i obciążenia; wykres naładowania i obciążenia z zaznaczonymi problemami UPS; problemy UPS (tag `component: power`).
-* **Services:** kafelki uruchomionych VM i kontenerów, zapytań ze złym community w ostatniej godzinie, Telnetu, FTP i FTP bez TLS; honeycomb *Processes* (czerwony przy 0); wykresy VM i kontenerów oraz zapytań ze złym community; *Service problems* (tag `scope: security` albo `component: application`).
+* **Services:** kafelki uruchomionych VM i kontenerów, zapytań ze złym community w ostatniej godzinie; Telnetu, SSH, FTP, FTP bez TLS, NFS v2/v3 i NFS v4; honeycomb *Processes* (czerwony przy 0); wykresy VM i kontenerów oraz zapytań ze złym community; *Service problems* (tag `scope: security` albo `component: application`).
 
 ---
 
@@ -1056,7 +1093,7 @@ Wbudowany, wielostronicowy dashboard (pokaz slajdów można włączyć ręcznie)
 | *Storage Pool Discovery* nic nie wykrywa albo itemy są *Not supported* | Dotąd niespotykane: tabela pul QTS-MIB odpowiada na TVS-473e (QTS 5.2) i TS-251. Starsza wersja QTS może jej nie mieć | Sprawdź `snmpwalk -v2c -c '<COMMUNITY>' <IP-NAS> 1.3.6.1.4.1.55062.1.10.7.1.2` – musi pokazać pule. Jeśli nie, wyłącz regułę na tym hoście |
 | Wolne miejsce puli różni się od wolnego miejsca wolumenu | Pula obejmuje wolumeny, migawki i rezerwę – to dwa różne pomiary | Normalne |
 | Kolory dashboardu nie uwzględniają progu zmienionego na hoście (np. `{$TEMP.CPU.CRIT}`) | Progi w widgetach dashboardu są liczbami, nie makrami | Popraw też progi widgetów w dashboardzie szablonu |
-| *Will be full in less than N days* nie zgłasza się zaraz po podłączeniu albo zgłasza się po jednorazowym dużym kopiowaniu | `timeleft()` ekstrapoluje trend wolnego miejsca z ostatnich 7 dni | Normalne; zamyka się sam, gdy prognoza przekroczy dwukrotność progu, co po jednorazowym kopiowaniu albo porządkach może potrwać do 7 dni (stare wartości muszą wypaść z 7-dniowego okna); po porządkach możesz go zamknąć ręcznie. *Time until full* pokazuje aktualną prognozę |
+| *Will be full in less than N days* nie zgłasza się zaraz po podłączeniu albo zgłasza się po jednorazowym dużym kopiowaniu | `timeleft()` ekstrapoluje trend wolnego miejsca z okresu `{$VFS.FULL.TREND}` / `{$POOL.FULL.TREND}` (domyślnie 7 dni) | Normalne; zamyka się sam, gdy prognoza przekroczy dwukrotność progu, co po jednorazowym kopiowaniu albo porządkach może potrwać tyle, ile okres trendu (stare wartości muszą wypaść z okna); po porządkach możesz go zamknąć ręcznie. *Time until full* pokazuje aktualną prognozę |
 | *Open QTS* otwiera zły adres | Link używa `{HOST.CONN}` (adres interfejsu SNMP hosta), `{$QNAP.WEB.SCHEME}` i `{$QNAP.WEB.PORT}` | Ustaw oba makra na hoście; interfejs SNMP musi mieć adres, pod którym QTS jest osiągalny z przeglądarki |
 | *Status is not Ready* zgłasza się przy krótkiej operacji (np. sprawdzanie wolumenu) | Zaobserwowano tylko `Ready` (17 wolumenów); innych tekstów statusu QTS nie znamy, więc każdy inny tekst otwiera problem | Jeśli to oczekiwane, zamknij ręcznie; zgłoś tekst statusu, żeby go obsłużyć |
 | *Memory: Available* ma stan *Not supported* albo pokazuje złą wartość | Dotąd niespotykane: indeks 11 w `hrStorage` to *Available memory* na TVS-473e (QTS 5.2) i TS-251. Inna wersja QTS lub inny model może nie mieć tego wpisu albo mieć go pod innym indeksem | Sprawdź `snmpget -v2c -c '<COMMUNITY>' <IP-NAS> 1.3.6.1.2.1.25.2.3.1.3.11` – odpowiedź musi brzmieć `"Available memory"`. Jeśli nie, wyłącz na tym hoście *Memory: Available*, *Memory utilization* i *High memory utilization* |
@@ -1109,7 +1146,8 @@ Wbudowany, wielostronicowy dashboard (pokaz slajdów można włączyć ręcznie)
 | Itemy danych UPS-a nie mają nowych wartości na NAS-ie bez UPS-a albo przy odłączonym UPS-ie | Nie sprawdzono, co zwracają wtedy QTS-MIB `13.2`–`13.9`; preprocessing odrzuca błędy i puste wartości, więc itemy zostają wspierane, bez nowych danych | Oczekiwane; na NAS-ie bez UPS-a ustaw `{$QNAP.UPS.CONTROL}` = 0 |
 | UPS podłączony przez sieć (*Network UPS slave*) niesprawdzony | Sprawdzono tylko UPS-y na USB | Zgłoś wartości `13.1` i `12.20` |
 | `snmpwalk` nie pokazuje modelu, obciążenia ani baterii UPS-a | QTS-MIB `13.2`–`13.9` odpowiadają tylko na bezpośredni GET (sprawdzone na obu NAS-ach) | Użyj `snmpget … 1.3.6.1.4.1.55062.1.13.2.0`; itemy Zabbix używają GET |
-| *NFS service is down* nie zgłasza się na NAS-ie udostępniającym tylko NFS v4 | Flaga `nfsV2V3IsEnabled` dotyczy NFS v2/v3; flagi NFS v4 (`14.2`) nie pokazuje `snmpwalk`, a bezpośredni GET nie był sprawdzany | Ograniczenie; zostaw włączony NFS v2/v3 albo obserwuj *Service status: NFS (file sharing)* |
+| `snmpwalk` nie pokazuje flag NFS v2/v3 ani NFS v4 | QTS-MIB `14.1` i `14.2` odpowiadają tylko na bezpośredni GET (sprawdzone na obu NAS-ach) | Użyj `snmpget … 1.3.6.1.4.1.55062.1.14.2.0`; itemy Zabbixa używają GET |
+| Okres trendu dłuższy niż `31d` daje tę samą prognozę co `31d` | `timeleft()` czyta historię *Free space*, przechowywaną 31 dni | Nie ustawiaj więcej niż `31d` albo wydłuż historię prototypów wolnego miejsca |
 | *Thin volume* dla wolumenu statycznego niesprawdzony | Na testowych NAS-ach nie ma wolumenu statycznego; według MIB (`volumeThin`: no/yes) wolumen statyczny ma 0 | Zgłoś, jeśli wolumen statyczny pokaże *Yes (thin)* |
 | *SNMP requests with a wrong community* nie mówi, kto pyta | `snmpInBadCommunityNames` to tylko licznik; adresu źródła nie ma w SNMP | Sprawdź reguły network discovery Zabbixa z testami SNMP (źródło na TVS-473e), inne systemy monitoringu, skrypty i reguły dostępu SNMP w QTS; źródło może pokazać log firewalla NAS-a |
 | *Number of running VMs decreased* po restarcie z wnętrza VM albo po planowym zatrzymaniu | Liczba jest brana co 5 minut z listy procesów; restart dłuższy niż jeden odczyt wygląda jak zatrzymanie | Oczekiwane; zamknij problem ręcznie |

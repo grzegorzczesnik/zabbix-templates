@@ -4,6 +4,42 @@
 
 ## 🇬🇧 English Version
 
+### v5.4.0 – 2026-12-28
+
+**Zabbix Version:** 8.0
+
+Nothing from 5.3.0 is removed and no item key or tag of 5.3.0 changes; UUIDs of existing elements are unchanged; import over 5.3.0 keeps history.
+
+#### ✨ Added
+
+- Macros **{$POOL.FULL.TREND}** and **{$VFS.FULL.TREND}** = `7d` (period of the free space trend for the fill-up forecast, max. `31d`, context per pool / volume).
+- Item **Service status: NFS v4 enabled in QTS** (`1.3.6.1.4.1.55062.1.14.2.0`, every hour, history 90d, value map *QNAP Service Enabled*, *Discard unchanged with heartbeat* 1d, tags `component: application`, `scope: inventory`).
+- Dashboard: tile **NFS** (TCP port 2049) on *Network & Services*; tiles **SSH** (0 green, 1 yellow), **NFS v2/v3** and **NFS v4** (no thresholds) on *Services*.
+
+#### 🔧 Changed
+
+- Item prototypes **Pool {#POOLID}: Time until full** and **{volume}: Time until full**: formula `timeleft(//qnap.pool.free[{#SNMPINDEX}],{$POOL.FULL.TREND:"{#POOLID}"},0)` and `timeleft(//qnap.volume.free[{#SNMPINDEX}],{$VFS.FULL.TREND:"{#VOLUMENAME}"},0)` (was `7d`); descriptions.
+- Trigger **NFS service is down**: expression `max(/QNAP QTS by SNMP/net.tcp.service[tcp,,2049],3m)=0 and (last(/QNAP QTS by SNMP/qnap.nfs.enabled)=1 or last(/QNAP QTS by SNMP/qnap.nfs.v4.enabled)=1) and {$QNAP.NFS.CONTROL}=1` (was NFS v2/v3 only); description.
+- Items **Virtualization: Running VMs** and **Containers: Running containers**: *Discard unchanged with heartbeat* `5m` (was `1h`).
+- Descriptions: item *Service status: NFS v2/v3 enabled in QTS*, trigger prototypes *Will be full in less than … days* (pool and volume), macros `{$POOL.FULL.DAYS.WARN}` and `{$VFS.FULL.DAYS.WARN}`.
+- Dashboard: *System Overview* – top row widths rebalanced (CPU model shown in full, ICMP ping and SNMP availability tiles wider); *Network & Services* – SMB and QTS web tiles narrower, value 24 %, time 7 %, description 6 % (QTS web tile with a shorter description), unit 20 % in *ICMP loss*; *Services* – counters 1/3 wide in the top row, service tiles in one row at the bottom; *Storage: Logical* – *Time until full* labels custom size 16 %, *Pool status* without decimals.
+
+#### 🧪 Tests (TVS-473e and TS-251, QTS 5.2)
+
+- *Time until full* with the macro in the formula: all pools and volumes on both NAS have values, none *Not supported*; values equal to those with `7d`.
+- Host macro `{$VFS.FULL.TREND:"[Volume VM_Data, Pool 1]"}` = `14d` on TVS-473e: *VM_Data (Pool 1): Time until full* 19d 15h → 13d 3h, other volumes unchanged; macro removed – 19d 15h again.
+- NFS flags, GET and Zabbix: TVS-473e – NFS v2/v3 `1`, NFS v4 `1`, port 2049 *Up*; TS-251 – NFS v2/v3 `0`, NFS v4 `0`, port 2049 *Down*.
+- *NFS service is down*, expression test: port 0, v2/v3 0, v4 1 → TRUE; port 0, v2/v3 0, v4 0 → FALSE; port 1, v2/v3 0, v4 1 → FALSE. No NFS problem on either host after the change.
+- *VMs and containers* graph over 30 minutes: data for both lines after the heartbeat change.
+- No new problems on either host after the changes; all dashboard pages with data.
+
+#### ℹ️ Design notes
+
+- A longer trend is not always calmer: on VM_Data 14 days gave a shorter forecast than 7 days, because free space fell faster in the week before. The period is therefore a macro with context, not a new default.
+- Trigger dependencies on *No SNMP data collection* were not added to the value triggers: without new data they raise no new problems.
+
+---
+
 ### v5.3.0 – 2026-12-23
 
 **Zabbix Version:** 8.0
@@ -476,6 +512,42 @@ Version 2.0.0 is a major overhaul of the alerting logic and polling performance.
 ---
 
 ## 🇵🇱 Polska Wersja
+
+### v5.4.0 – 28.12.2026
+
+**Wersja Zabbix:** 8.0
+
+Nic z 5.3.0 nie jest usuwane, żaden klucz itemu ani tag z 5.3.0 się nie zmienia; UUID istniejących elementów bez zmian; import na 5.3.0 zachowuje historię.
+
+#### ✨ Dodane
+
+- Makra **{$POOL.FULL.TREND}** i **{$VFS.FULL.TREND}** = `7d` (okres trendu wolnego miejsca do prognozy zapełnienia, maks. `31d`, kontekst dla puli / wolumenu).
+- Item **Service status: NFS v4 enabled in QTS** (`1.3.6.1.4.1.55062.1.14.2.0`, co godzinę, historia 90d, value map *QNAP Service Enabled*, *Discard unchanged with heartbeat* 1d, tagi `component: application`, `scope: inventory`).
+- Dashboard: kafelek **NFS** (port TCP 2049) na *Network & Services*; kafelki **SSH** (0 zielony, 1 żółty), **NFS v2/v3** i **NFS v4** (bez progów) na *Services*.
+
+#### 🔧 Zmienione
+
+- Prototypy itemów **Pool {#POOLID}: Time until full** i **{wolumen}: Time until full**: formuła `timeleft(//qnap.pool.free[{#SNMPINDEX}],{$POOL.FULL.TREND:"{#POOLID}"},0)` i `timeleft(//qnap.volume.free[{#SNMPINDEX}],{$VFS.FULL.TREND:"{#VOLUMENAME}"},0)` (było `7d`); opisy.
+- Trigger **NFS service is down**: wyrażenie `max(/QNAP QTS by SNMP/net.tcp.service[tcp,,2049],3m)=0 and (last(/QNAP QTS by SNMP/qnap.nfs.enabled)=1 or last(/QNAP QTS by SNMP/qnap.nfs.v4.enabled)=1) and {$QNAP.NFS.CONTROL}=1` (było tylko NFS v2/v3); opis.
+- Itemy **Virtualization: Running VMs** i **Containers: Running containers**: *Discard unchanged with heartbeat* `5m` (było `1h`).
+- Opisy: item *Service status: NFS v2/v3 enabled in QTS*, prototypy triggerów *Will be full in less than … days* (pula i wolumen), makra `{$POOL.FULL.DAYS.WARN}` i `{$VFS.FULL.DAYS.WARN}`.
+- Dashboard: *System Overview* – nowy podział szerokości w górnym rzędzie (*CPU model* w całości, szersze kafelki ICMP ping i SNMP availability); *Network & Services* – węższe kafelki SMB i WWW QTS, wartość 24 %, czas 7 %, opis 6 % (kafelek WWW z krótszym opisem), jednostka 20 % w *ICMP loss*; *Services* – liczniki na 1/3 szerokości w górnym rzędzie, kafelki usług w jednym rzędzie na dole; *Storage: Logical* – etykiety *Time until full* w stałym rozmiarze 16 %, *Pool status* bez miejsc po przecinku.
+
+#### 🧪 Testy (TVS-473e i TS-251, QTS 5.2)
+
+- *Time until full* z makrem w formule: wszystkie pule i wolumeny na obu NAS-ach mają wartości, żaden nie jest *Not supported*; wartości takie jak przy `7d`.
+- Makro hosta `{$VFS.FULL.TREND:"[Volume VM_Data, Pool 1]"}` = `14d` na TVS-473e: *VM_Data (Pool 1): Time until full* 19d 15h → 13d 3h, pozostałe wolumeny bez zmian; po usunięciu makra znowu 19d 15h.
+- Flagi NFS, GET i Zabbix: TVS-473e – NFS v2/v3 `1`, NFS v4 `1`, port 2049 *Up*; TS-251 – NFS v2/v3 `0`, NFS v4 `0`, port 2049 *Down*.
+- *NFS service is down*, test wyrażenia: port 0, v2/v3 0, v4 1 → TRUE; port 0, v2/v3 0, v4 0 → FALSE; port 1, v2/v3 0, v4 1 → FALSE. Po zmianie brak problemu NFS na obu hostach.
+- Wykres *VMs and containers* z 30 minut: dane obu linii po zmianie heartbeatu.
+- Po zmianach brak nowych problemów na obu hostach; wszystkie strony dashboardu z danymi.
+
+#### ℹ️ Uwagi projektowe
+
+- Dłuższy trend nie zawsze jest spokojniejszy: na VM_Data 14 dni dało krótszą prognozę niż 7 dni, bo tydzień wcześniej miejsca ubywało szybciej. Dlatego okres jest makrem z kontekstem, a nie nową wartością domyślną.
+- Zależności od *No SNMP data collection* nie zostały dodane do triggerów wartości: bez nowych danych nie tworzą one nowych problemów.
+
+---
 
 ### v5.3.0 – 23.12.2026
 
