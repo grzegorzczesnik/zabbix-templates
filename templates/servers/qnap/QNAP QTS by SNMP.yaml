@@ -12,7 +12,7 @@ zabbix_export:
         PL: Monitoring NAS-ów QNAP z QTS przez SNMP: stan systemu (CPU, pamięć, swap, temperatury, wentylatory, czas pracy, firmware), pamięć masowa (dyski fizyczne ze SMART, grupy RAID, pule pamięci, wolumeny logiczne i ich wydajność), interfejsy sieciowe, dyski zewnętrzne USB/eSATA, aplikacje QTS, usługi SMB/NFS/WWW oraz pułapki SNMP rozdzielone według poziomu zdarzenia QTS (Error, Warning, pozostałe). Sprawdzone na TVS-473e i TS-251 z QTS 5.2; QuTS hero niesprawdzone. Pułapki wymagają snmptrapd z zabbix_trap_handler.sh na serwerze lub proxy Zabbix oraz ustawienia pułapek w QTS na ich adres - patrz README. Progi ustawia się w makrach szablonu. Strona projektu: https://github.com/grzegorzczesnik/zabbix-templates/tree/main/templates/servers/qnap
       vendor:
         name: 'Grzegorz Cześnik - grzegorz@net59.pl'
-        version: 5.4.0
+        version: 5.5.0
       groups:
         - name: Templates
       items:
@@ -560,6 +560,23 @@ zabbix_export:
               value: application
             - tag: scope
               value: inventory
+        - uuid: 5b07a09aa5964cada02a1558a6ad501b
+          name: 'Processes: Memory raw data'
+          type: SNMP_AGENT
+          snmp_oid: 'walk[1.3.6.1.2.1.25.4.2.1.2,1.3.6.1.2.1.25.5.1.1.2]'
+          key: qnap.proc.mem.walk
+          delay: 15m
+          history: '0'
+          value_type: TEXT
+          description: |
+            EN: Names and memory of all running processes (HOST-RESOURCES-MIB hrSWRunName and hrSWRunPerfMem, one walk, about 2200 lines, about 1 s on TVS-473e). Not stored; master item for {#PROCNAME}: Memory used. OIDs: 1.3.6.1.2.1.25.4.2.1.2, 1.3.6.1.2.1.25.5.1.1.2
+            PL: Nazwy i pamięć wszystkich uruchomionych procesów (HOST-RESOURCES-MIB hrSWRunName i hrSWRunPerfMem, jeden walk, ok. 2200 linii, ok. 1 s na TVS-473e). Niezapisywany; item główny dla {#PROCNAME}: Memory used. OID-y: 1.3.6.1.2.1.25.4.2.1.2, 1.3.6.1.2.1.25.5.1.1.2
+          timeout: 10s
+          tags:
+            - tag: component
+              value: system
+            - tag: scope
+              value: raw
         - uuid: e5d5dcdc2ba94baa9ce8ec536e816be6
           name: 'Processes: Raw data'
           type: SNMP_AGENT
@@ -3219,6 +3236,39 @@ zabbix_export:
                       value: application
                     - tag: scope
                       value: availability
+            - uuid: 52fd62b4f2784aabb41f5ead612e6a19
+              name: '{#PROCNAME}: Memory used'
+              type: DEPENDENT
+              key: 'qnap.proc.mem["{#PROCNAME}"]'
+              history: 90d
+              units: B
+              description: |
+                EN: Total resident memory of all running processes named "{#PROCNAME}" (sum of hrSWRunPerfMem, every 15 minutes). Memory shared between processes of the same application is counted for each process, so the sum can be higher than in QTS Resource Monitor. 0 means that the process is not running.
+                PL: Łączna pamięć RAM wszystkich uruchomionych procesów o nazwie "{#PROCNAME}" (suma hrSWRunPerfMem, co 15 minut). Pamięć współdzielona przez procesy tej samej aplikacji liczy się przy każdym procesie, więc suma może być wyższa niż w Resource Monitor QTS. 0 oznacza, że proces nie działa.
+              preprocessing:
+                - type: JAVASCRIPT
+                  parameters:
+                    - |
+                      var name = '{#PROCNAME}';
+                      var pids = {};
+                      var sum = 0;
+                      var lines = value.split('\n');
+                      lines.forEach(function (line) {
+                          var m = line.match(/\.25\.4\.2\.1\.2\.(\d+) = STRING: "(.*)"\s*$/);
+                          if (m && m[2] === name) pids[m[1]] = true;
+                      });
+                      lines.forEach(function (line) {
+                          var m = line.match(/\.25\.5\.1\.1\.2\.(\d+) = INTEGER: (\d+)/);
+                          if (m && pids[m[1]]) sum += parseInt(m[2], 10);
+                      });
+                      return sum * 1024;
+              master_item:
+                key: qnap.proc.mem.walk
+              tags:
+                - tag: component
+                  value: application
+                - tag: scope
+                  value: performance
           master_item:
             key: qnap.proc.walk
           lld_macro_paths:
@@ -3887,15 +3937,15 @@ zabbix_export:
                   value: health
               trigger_prototypes:
                 - uuid: d462b70e68684a6daf004ed8a2a15881
-                  expression: 'last(/QNAP QTS by SNMP/qnap.volume.status[{#SNMPINDEX}])<>"Ready"'
-                  name: '{{#VOLUMENAME}.regsub("^[[]Volume (.+), (Pool [0-9]+)[]]$", "\1 (\2)")}: Status is not Ready on {HOST.NAME}'
+                  expression: 'last(/QNAP QTS by SNMP/qnap.volume.status[{#SNMPINDEX}])<>"Ready" and find(/QNAP QTS by SNMP/qnap.volume.status[{#SNMPINDEX}],,"regexp","^Warning")=0'
+                  name: '{{#VOLUMENAME}.regsub("^[[]Volume (.+), (Pool [0-9]+)[]]$", "\1 (\2)")}: Status is critical on {HOST.NAME}'
                   opdata: 'Status: {ITEM.LASTVALUE}'
                   url_name: 'Open QTS'
                   url: '{$QNAP.WEB.SCHEME}://{HOST.CONN}:{$QNAP.WEB.PORT}/'
                   priority: HIGH
                   description: |
-                    EN: Volume {#VOLUMENAME} reports a status other than Ready (e.g. read-only, not active or checking). Check the volume in QTS Storage & Snapshots now; a volume that is not Ready may stop writes. The problem closes when the volume is Ready again.
-                    PL: Wolumen {#VOLUMENAME} raportuje status inny niż Ready (np. tylko do odczytu, nieaktywny albo sprawdzanie). Sprawdź od razu wolumen w QTS w Pamięci masowej i migawkach; wolumen w stanie innym niż Ready może blokować zapis. Problem zamyka się, gdy wolumen wróci do stanu Ready.
+                    EN: Volume {#VOLUMENAME} reports a status other than Ready and Warning (e.g. read-only, not active, error or checking). Check the volume in QTS Storage & Snapshots now; such a volume may stop writes. The Warning state has its own trigger. The problem closes when the volume is Ready or Warning.
+                    PL: Wolumen {#VOLUMENAME} raportuje status inny niż Ready i Warning (np. tylko do odczytu, nieaktywny, błąd albo sprawdzanie). Sprawdź od razu wolumen w QTS w Pamięci masowej i migawkach; taki wolumen może blokować zapis. Stan Warning ma osobny trigger. Problem zamyka się, gdy wolumen jest Ready albo Warning.
                   tags:
                     - tag: component
                       value: storage
@@ -3919,6 +3969,21 @@ zabbix_export:
                       value: storage
                     - tag: scope
                       value: availability
+                - uuid: 77d0e04eb7fe479986c3985e0822e583
+                  expression: 'find(/QNAP QTS by SNMP/qnap.volume.status[{#SNMPINDEX}],,"regexp","^Warning")=1'
+                  name: '{{#VOLUMENAME}.regsub("^[[]Volume (.+), (Pool [0-9]+)[]]$", "\1 (\2)")}: Status is Warning on {HOST.NAME}'
+                  opdata: 'Status: {ITEM.LASTVALUE}'
+                  url_name: 'Open QTS'
+                  url: '{$QNAP.WEB.SCHEME}://{HOST.CONN}:{$QNAP.WEB.PORT}/'
+                  priority: AVERAGE
+                  description: |
+                    EN: QTS reports volume {#VOLUMENAME} in Warning state. Most often the used space has passed the volume space alert threshold set in QTS (then Low free space usually fires too); it can also point to a drive or file system issue. Check the reason in QTS Storage & Snapshots. Closes by itself when the volume is Ready again.
+                    PL: QTS zgłasza wolumen {#VOLUMENAME} w stanie Warning. Najczęściej zajęte miejsce przekroczyło próg alarmu pojemności wolumenu ustawiony w QTS (wtedy zwykle włącza się też Low free space); może też wskazywać problem z dyskiem albo systemem plików. Sprawdź powód w QTS w Pamięci masowej i migawkach. Zamyka się sam, gdy wolumen znowu jest Ready.
+                  tags:
+                    - tag: component
+                      value: storage
+                    - tag: scope
+                      value: health
             - uuid: c946b4784bbd4672ac17ff162a5e15bd
               name: '{{#VOLUMENAME}.regsub("^[[]Volume (.+), (Pool [0-9]+)[]]$", "\1 (\2)")}: Thin volume'
               type: SNMP_AGENT
@@ -6896,6 +6961,15 @@ zabbix_export:
                     - type: INTEGER
                       name: value_size
                       value: '30'
+                - type: topitems
+                  name: 'Memory of applications'
+                  'y': '18'
+                  width: '72'
+                  height: '5'
+                  fields:
+                    - type: STRING
+                      name: columns.0.items.0
+                      value: '*: Memory used'
                 - type: item
                   name: SSH
                   x: '12'

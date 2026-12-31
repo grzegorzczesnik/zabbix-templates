@@ -4,6 +4,41 @@
 
 ## 🇬🇧 English Version
 
+### v5.5.0 – 2026-12-31
+
+**Zabbix Version:** 8.0
+
+Nothing from 5.4.0 is removed and no item key or tag of 5.4.0 changes; UUIDs of existing elements are unchanged; import over 5.4.0 keeps history.
+
+#### ✨ Added
+
+- Item **Processes: Memory raw data** (`walk[1.3.6.1.2.1.25.4.2.1.2,1.3.6.1.2.1.25.5.1.1.2]`, every 15 minutes, history *Do not store*, timeout 10 s, tags `component: system`, `scope: raw`).
+- Item prototype **{process}: Memory used** in *Process Discovery* (dependent on *Processes: Memory raw data*, JavaScript sum of `hrSWRunPerfMem` of all processes with that name × 1024, unit B, history 90d, tags `component: application`, `scope: performance`).
+- Trigger prototype **{volume}: Status is Warning** (Average): `find(/QNAP QTS by SNMP/qnap.volume.status[{#SNMPINDEX}],,"regexp","^Warning")=1`.
+- Dashboard *Services*: widget **Memory of applications** (*Top items*, `*: Memory used`).
+
+#### 🔧 Changed
+
+- Trigger prototype **{volume}: Status is not Ready** → **{volume}: Status is critical** (High, same UUID): expression `last(/QNAP QTS by SNMP/qnap.volume.status[{#SNMPINDEX}])<>"Ready" and find(/QNAP QTS by SNMP/qnap.volume.status[{#SNMPINDEX}],,"regexp","^Warning")=0` (was `<>"Ready"` only); description.
+- README: tested up to QTS 5.2.12; new known issues (memory of applications, delayed storage items during snapshot deletion, maintenance period for QTS updates, delayed firmware upgrade flag).
+
+#### 🧪 Tests (TVS-473e and TS-251)
+
+- *Processes: Memory raw data*: walk returns name (`STRING`) and memory (`INTEGER`) lines; *Memory used* on TVS-473e for 7 processes and on TS-251 for 4, all above 0.
+- Comparison with `snmpget` per PID (TVS-473e): mysqld 243.73 MB = 243.73 MB, smbd 39.74 MB = 39.74 MB, Plex 70.13 / 70.04 MB; RTRR +14 MB in `snmpget` = one short extra process (*Running instances* unchanged at 2).
+- Readings every 15 minutes in the history; one missed reading during snapshot deletion on the NAS, after which the timeout was set to 10 s.
+- *Administration → Queue*: after the snapshot deletion ended, the queue of both proxies empty.
+- Volume status, expression test: `Warning` / `find()`=1 → *Warning* TRUE, *critical* FALSE; `Error` / 0 → *critical* TRUE; `Ready` / 0 → both FALSE. On TVS-473e (volume at the QTS 80 % space alert threshold): High *Status is not Ready* closed, Average *Status is Warning* opened.
+- QTS 5.2.11.3683 → 5.2.12.3715 on TVS-473e: no item *Not supported*, *Firmware version has changed* with both versions in the event name, UPS values and service flags (GET) unchanged.
+
+#### ℹ️ Design notes
+
+- One SNMP walk with two columns, so names and memory come from the same moment (PIDs change); the raw text (about 2200 lines) is not stored.
+- No trigger on application memory yet: first collect what is normal on each NAS.
+- *Status is Warning* is Average, not High: in practice it means a nearly full volume, which *Low free space* reports too.
+
+---
+
 ### v5.4.0 – 2026-12-28
 
 **Zabbix Version:** 8.0
@@ -512,6 +547,41 @@ Version 2.0.0 is a major overhaul of the alerting logic and polling performance.
 ---
 
 ## 🇵🇱 Polska Wersja
+
+### v5.5.0 – 31.12.2026
+
+**Wersja Zabbix:** 8.0
+
+Nic z 5.4.0 nie jest usuwane, żaden klucz itemu ani tag z 5.4.0 się nie zmienia; UUID istniejących elementów bez zmian; import na 5.4.0 zachowuje historię.
+
+#### ✨ Dodane
+
+- Item **Processes: Memory raw data** (`walk[1.3.6.1.2.1.25.4.2.1.2,1.3.6.1.2.1.25.5.1.1.2]`, co 15 minut, historia *Do not store*, timeout 10 s, tagi `component: system`, `scope: raw`).
+- Prototyp itemu **{proces}: Memory used** w *Process Discovery* (zależny od *Processes: Memory raw data*, JavaScript sumuje `hrSWRunPerfMem` wszystkich procesów o tej nazwie × 1024, jednostka B, historia 90d, tagi `component: application`, `scope: performance`).
+- Prototyp triggera **{wolumen}: Status is Warning** (Average): `find(/QNAP QTS by SNMP/qnap.volume.status[{#SNMPINDEX}],,"regexp","^Warning")=1`.
+- Dashboard *Services*: widget **Memory of applications** (*Top items*, `*: Memory used`).
+
+#### 🔧 Zmienione
+
+- Prototyp triggera **{wolumen}: Status is not Ready** → **{wolumen}: Status is critical** (High, ten sam UUID): wyrażenie `last(/QNAP QTS by SNMP/qnap.volume.status[{#SNMPINDEX}])<>"Ready" and find(/QNAP QTS by SNMP/qnap.volume.status[{#SNMPINDEX}],,"regexp","^Warning")=0` (było tylko `<>"Ready"`); opis.
+- README: sprawdzone do QTS 5.2.12; nowe znane problemy (pamięć aplikacji, opóźnione itemy pamięci masowej przy usuwaniu migawek, okres serwisowy na czas aktualizacji QTS, opóźniona flaga aktualizacji firmware).
+
+#### 🧪 Testy (TVS-473e i TS-251)
+
+- *Processes: Memory raw data*: walk zwraca linie nazw (`STRING`) i pamięci (`INTEGER`); *Memory used* na TVS-473e dla 7 procesów, na TS-251 dla 4, wszystkie powyżej 0.
+- Porównanie z `snmpget` dla każdego PID (TVS-473e): mysqld 243,73 MB = 243,73 MB, smbd 39,74 MB = 39,74 MB, Plex 70,13 / 70,04 MB; RTRR +14 MB w `snmpget` = jeden krótki dodatkowy proces (*Running instances* bez zmian, 2).
+- W historii odczyty co 15 minut; jeden brakujący odczyt w czasie usuwania migawek na NAS-ie, po którym ustawiono timeout 10 s.
+- *Administration → Queue*: po zakończeniu usuwania migawek kolejka obu proxy pusta.
+- Status wolumenu, test wyrażeń: `Warning` / `find()`=1 → *Warning* TRUE, *critical* FALSE; `Error` / 0 → *critical* TRUE; `Ready` / 0 → oba FALSE. Na TVS-473e (wolumen na progu alarmu pojemności QTS 80 %): High *Status is not Ready* zamknięty, otwarty Average *Status is Warning*.
+- QTS 5.2.11.3683 → 5.2.12.3715 na TVS-473e: żaden item nie jest *Not supported*, *Firmware version has changed* z obiema wersjami w nazwie zdarzenia, wartości UPS i flagi usług (GET) bez zmian.
+
+#### ℹ️ Uwagi projektowe
+
+- Jeden walk SNMP z dwiema kolumnami, więc nazwy i pamięć są z tej samej chwili (PID-y się zmieniają); surowy tekst (ok. 2200 linii) nie jest zapisywany.
+- Na razie bez triggera na pamięć aplikacji: najpierw trzeba zebrać, jakie wartości są normalne na każdym NAS-ie.
+- *Status is Warning* ma Average, nie High: w praktyce oznacza prawie pełny wolumen, który zgłasza też *Low free space*.
+
+---
 
 ### v5.4.0 – 28.12.2026
 

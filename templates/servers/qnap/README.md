@@ -1,12 +1,20 @@
 # Zabbix Template: QNAP QTS by SNMP
 
-An optimized, native SNMP template for QNAP NAS devices running QTS (tested on TVS-473e and TS-251 with QTS 5.2; QuTS hero not tested). Until version 4.5.0 it was named *SNMP QNAP TVS-473e*. Designed for production environments: SNMP polling of system health, storage and network, SNMP traps for QTS events, advanced JavaScript preprocessing, context macros and dependency trees to prevent alert fatigue.
+An optimized, native SNMP template for QNAP NAS devices running QTS (tested on TVS-473e and TS-251 with QTS 5.2, up to 5.2.12; QuTS hero not tested). Until version 4.5.0 it was named *SNMP QNAP TVS-473e*. Designed for production environments: SNMP polling of system health, storage and network, SNMP traps for QTS events, advanced JavaScript preprocessing, context macros and dependency trees to prevent alert fatigue.
 
-**Template version:** 5.4.0 (Release)  
+**Template version:** 5.5.0 (Release)  
 **Requires:** Zabbix 8.0+  
 **Author:** Grzegorz Cześnik (grzegorz@net59.pl)
 
 ---
+
+## ✅ What's New in Version 5.5.0 (vs 5.4.0)
+
+Nothing from 5.4.0 is removed and no item key or tag of 5.4.0 changes; import over 5.4.0 adds one item, one item prototype, one trigger prototype and a dashboard widget, and changes the name, expression and description of the volume status trigger. Checked on TVS-473e (QTS 5.2.12) and TS-251 (QTS 5.2.11).
+* **Memory of key applications:** item *Processes: Memory raw data* (one SNMP walk of `hrSWRunName` and `hrSWRunPerfMem`, every 15 minutes, not stored, timeout 10 s) and in *Process Discovery* the prototype *{process}: Memory used* – the total resident memory of all running processes of that name, in bytes. Checked against `snmpget` per PID: mysqld and smbd equal to the byte, Plex within 0.1 %; a difference for RTRR was one short-lived extra process. Dashboard *Services*: table *Memory of applications* (*Top items*).
+* **Volume Warning state apart from critical states:** *{volume}: Status is not Ready* (High) is now *{volume}: Status is critical* (High) and fires for every status other than `Ready` and `Warning`; the new *{volume}: Status is Warning* (Average) covers `Warning`. Reason: QTS sets a volume to *Warning* when its used space passes the QTS space alert threshold (80 % by default), which also raises *Low free space* – a full volume no longer raises a High problem. Seen on TVS-473e: volume *Warning* together with the QTS trap *Volume … has reached the space alert threshold*. Expression test: `Warning` → only *Warning*; `Error` → only *critical*; `Ready` → none.
+* **Checked on QTS 5.2.12:** after the update of TVS-473e from 5.2.11.3683 to 5.2.12.3715 no item is *Not supported*; *Firmware version has changed* showed `5.2.11.3683 → 5.2.12.3715`; UPS values, service flags (GET) and all fan tables are as before.
+* **Checked and left out:** the CPU fan of the TVS-473 and the QTS *Smart Fan* settings (mode, thresholds) – in no SNMP table (NAS-MIB and QTS-MIB, all four fan tables walked again).
 
 ## ✅ What's New in Version 5.4.0 (vs 5.3.0)
 
@@ -145,6 +153,12 @@ Versions 3.1.0–3.4.0 were internal work versions and were not published; 4.0.0
 Full list: [CHANGELOG.md](CHANGELOG.md).
 
 ---
+
+## ⬆️ Upgrade notes (5.4.0 → 5.5.0)
+
+* **Import over 5.4.0** with *Create new* and *Update existing*; mark *Template dashboards* for the new widget. Nothing is removed, history is kept.
+* **Volume status:** an open *Status is not Ready* problem of a volume in *Warning* closes at the next status reading and *Status is Warning* (Average) opens instead. The trigger keeps its UUID, so actions that match it by name must use the new name *Status is critical*.
+* ***Memory used* items** appear at the next *Process Discovery* and get values at the next *Processes: Memory raw data* (up to 15 minutes; *Execute now* on that item).
 
 ## ⬆️ Upgrade notes (5.3.0 → 5.4.0)
 
@@ -374,9 +388,9 @@ Volume, pool and interface macros support context, so you can set thresholds for
 * **Fan Discovery** (dependent on *Fans: Raw data*): RPM and fan controller status of the NAS, QM2 cards and expansion units, named by enclosure model, e.g. `Fan 2 (QM2-2P-244A): Speed`.
 * **Storage Pool Discovery**: Total capacity, free space, utilization and status (*Ready*, *Warning*, *Not ready*, *Error*) per storage pool (QTS-MIB), status and low free space triggers, fill-up forecast and *Time until full*.
 * **RAID Group Discovery**: Array status (QTS states mapped to numeric codes), capacity and rebuild progress. *Free space* is disabled by default (QTS reports 0).
-* **Logical Volume Discovery**: Free space, total size (exact bytes from the QTS-MIB volume table `1.3.6.1.4.1.55062.1.10.9.1`; names from the legacy table, same index – verified on 17 volumes) and utilization, volume status (*Status is not Ready*), low free space triggers and fill-up forecast; *Thin volume* (QTS-MIB column 7: *Yes (thin)* / *No (thick or static)*, since 5.1.0).
+* **Logical Volume Discovery**: Free space, total size (exact bytes from the QTS-MIB volume table `1.3.6.1.4.1.55062.1.10.9.1`; names from the legacy table, same index – verified on 17 volumes) and utilization, volume status (*Status is critical*, High; *Status is Warning*, Average), low free space triggers and fill-up forecast; *Thin volume* (QTS-MIB column 7: *Yes (thin)* / *No (thick or static)*, since 5.1.0).
 * **QTS Application Discovery** (dependent on *QTS applications: Raw data*, every hour): installed version per QTS application, e.g. `App QVPN: Version`, and *Version changed* (Information, manual close). Filter by name with `{$QNAP.APP.NAME.MATCHES}` / `{$QNAP.APP.NAME.NOT_MATCHES}`. Items of an uninstalled application are disabled at once and deleted after 30 days.
-* **Process Discovery** (dependent on *Processes: Raw data*, every 5 minutes): number of running processes per QTS process whose name matches `{$QNAP.PROC.NAME.MATCHES}`, e.g. `smbd: Running instances`, and *Process … is not running* (Average, manual close). Only running processes are discovered; a stopped process is not disabled, so its item gets 0; items are deleted 7 days after the process stopped.
+* **Process Discovery** (dependent on *Processes: Raw data*, every 5 minutes): number of running processes per QTS process whose name matches `{$QNAP.PROC.NAME.MATCHES}`, e.g. `smbd: Running instances`, and *Process … is not running* (Average, manual close); since 5.5.0 also *{process}: Memory used* (total memory of its processes, from *Processes: Memory raw data*, every 15 minutes). Only running processes are discovered; a stopped process is not disabled, so its item gets 0; items are deleted 7 days after the process stopped.
 
 ---
 
@@ -453,7 +467,8 @@ All trigger names end with `on {HOST.NAME}` (omitted below). `{volume}` stands f
 | RAID Group | `RAID {#RAIDID}: Status is critical (Degraded/Failed)` | High | health | ✓ |  |
 | RAID Group | `RAID {#RAIDID}: Status is not responding (No data)` | Average | availability |  |  |
 | Logical Volume | `{volume}: Will be full in less than {$VFS.FULL.DAYS.WARN:"{#VOLUMENAME}"} days` | Warning | capacity | ✓ | manual close |
-| Logical Volume | `{volume}: Status is not Ready` | High | health | ✓ |  |
+| Logical Volume | `{volume}: Status is critical` | High | health | ✓ |  |
+| Logical Volume | `{volume}: Status is Warning` | Average | health | ✓ |  |
 | Logical Volume | `{volume}: Status is not responding (No data)` | Average | availability |  |  |
 | Logical Volume | `{volume}: Critically low free space` | High | capacity | ✓ |  |
 | Logical Volume | `{volume}: Low free space` | Warning | capacity | ✓ |  |
@@ -473,7 +488,7 @@ Built-in multi-page dashboard (slideshow can be started manually):
 * **Network & Services:** interface status, mirrored traffic graph (in above, out below zero), *Interface Health* (speed and errors per port; yellow on any error, red from 2 errors/s), SMB, QTS web and NFS availability, ping response time graph and packet loss.
 * **Hardware Health:** CPU and system temperature over time, per-core utilization, fan status and speed.
 * **UPS:** model, connection, status, manufacture date, battery type and warning level; gauges for battery charge and load; graph of battery charge and load with UPS problems marked; UPS problems (tag `component: power`).
-* **Services:** running VMs and containers, wrong community requests in the last hour; Telnet, SSH, FTP, FTP without TLS, NFS v2/v3 and NFS v4 tiles; *Processes* honeycomb (red at 0); graphs of VMs and containers and of wrong community requests; *Service problems* (tag `scope: security` or `component: application`).
+* **Services:** running VMs and containers, wrong community requests in the last hour; Telnet, SSH, FTP, FTP without TLS, NFS v2/v3 and NFS v4 tiles; *Processes* honeycomb (red at 0); graphs of VMs and containers and of wrong community requests; *Service problems* (tag `scope: security` or `component: application`); *Memory of applications* (memory of the discovered processes).
 
 ---
 
@@ -506,7 +521,7 @@ Built-in multi-page dashboard (slideshow can be started manually):
 | Dashboard colours do not follow a threshold changed on the host (e.g. `{$TEMP.CPU.CRIT}`) | Thresholds in dashboard widgets are fixed numbers, not macros | Edit the widget thresholds in the template dashboard as well |
 | *Will be full in less than N days* does not fire right after linking, or fires after a one-off large copy | `timeleft()` extrapolates the free space trend of the period `{$VFS.FULL.TREND}` / `{$POOL.FULL.TREND}` (default 7 days) | Expected; it closes by itself when the forecast is longer than twice the threshold, which after a one-off copy or clean-up can take as long as the trend period (the old values must leave the window); after a clean-up you can close it manually. *Time until full* shows the current forecast |
 | *Open QTS* opens the wrong address | The link uses `{HOST.CONN}` (address of the host SNMP interface), `{$QNAP.WEB.SCHEME}` and `{$QNAP.WEB.PORT}` | Set the two macros on the host; the SNMP interface must use the address under which QTS is reachable from your browser |
-| *Status is not Ready* fires for a short operation (e.g. a volume check) | Only `Ready` was observed (17 volumes); other QTS status texts are not known, so every other text raises the problem | Close it manually if expected; report the status text so it can be handled |
+| *Status is critical* fires for a short operation (e.g. a volume check) | Observed so far: `Ready` and `Warning` (handled by *Status is Warning*); other QTS status texts are not known, so every other text raises the problem | Close it manually if expected; report the status text so it can be handled |
 | *Memory: Available* is *Not supported* or shows a wrong value | Not seen so far: index 11 of `hrStorage` is *Available memory* on TVS-473e (QTS 5.2) and TS-251. Another QTS version or model may have no such entry or have it at another index | Check with `snmpget -v2c -c '<COMMUNITY>' <NAS-IP> 1.3.6.1.2.1.25.2.3.1.3.11` – the answer must be `"Available memory"`. If not, disable *Memory: Available*, *Memory utilization* and *High memory utilization* on that host |
 | *Physical Drive Discovery* shows *item prototype with the same key already exists* while a USB drive is connected | 3.x: a USB drive appears in the QTS drive table without a slot label | Fixed in 4.0.0 by the filter `{$QNAP.DRIVE.ENC.EXCLUDE}` (`^33$`, USB enclosure on QTS 5.2). If your USB enclosure has another ID (QTS-MIB `1.3.6.1.4.1.55062.1.10.34`), change the macro on the host |
 | Drives on a QM2 card are named `HDD5`, `HDD6`; an SSD added to an internal M.2 slot may shift the labels | Slot labels come from the legacy NAS-MIB slot table, joined to the drive table by index | Compare *Serial number* with QTS (*Storage & Snapshots → Disks/VJBOD*) after every drive change |
@@ -567,6 +582,11 @@ Built-in multi-page dashboard (slideshow can be started manually):
 | A service that was not running at discovery time is not monitored | *Process Discovery* creates items only for running processes, so an application that is not installed raises no problem | Expected; the item appears within 5 minutes after the process starts |
 | *Process … is not running* stays after an application was removed on purpose | The item of a stopped process is not disabled, so it keeps 0 | Close the problem manually; the item and trigger are deleted after 7 days |
 | The number of running instances changes (e.g. `RTRR` 2–4, `smbd` per client) | Some services start extra processes for jobs or connections | Expected; only 0 raises a problem |
+| *{process}: Memory used* is higher than in QTS Resource Monitor | `hrSWRunPerfMem` is the resident memory of each process; shared libraries and shared memory count for every process of the application (e.g. `smbd`, `mysqld`) | Expected; read it as a trend, not as exact RAM |
+| *Memory used* jumps for a short time (e.g. RTRR +14 MB) | A job started an extra process at the time of the reading | Expected; compare with *Running instances* |
+| Storage items (free space, size, pools, RAID, storage discovery) are delayed by tens of minutes, *Administration → Queue* lists them | While QTS deletes snapshots or runs other heavy Storage & Snapshots tasks it answers the storage tables slowly; Zabbix postpones them and, for a while, also other items of the host | Expected; the queue clears by itself about 15 minutes after the task ends |
+| During a QTS firmware update many *… is not responding (No data)* problems appear for a few minutes | QTS stops its hardware services long before the restart while the NAS still answers ping and part of SNMP, so *Host is unavailable* / *No SNMP data collection* do not fire and cannot hide them | Put the host into a Zabbix maintenance period (*Data collection → Maintenance*, *With data collection*) for the update |
+| *Firmware: Upgrade available* stays *No* while QTS already offers a new version | QTS sets the flag only after its own scheduled update check, not when the new version is shown in the web interface (TS-251 raised it 6 days after the release date) | Expected; the trigger fires after the next QTS check |
 | `snmpwalk` shows no Telnet, FTP or SSH flags | The QTS-MIB service flags (`14.5`, `14.8`, `14.10`, `14.11`, `14.15`) answer only a direct GET (checked on both NAS) | Use `snmpget … 1.3.6.1.4.1.55062.1.14.5.0`; Zabbix items use GET |
 | *FTP without TLS* tile is yellow while FTP is off | QTS keeps the "standard FTP allowed" flag at 1 when FTP is disabled (both NAS) | Expected; the trigger fires only while FTP is enabled |
 | Telnet, FTP or SSH changes in QTS show up up to 1 hour later | The service items are polled every hour | *Execute now* on the item |
@@ -591,11 +611,19 @@ See [CHANGELOG.md](CHANGELOG.md).
 
 Zoptymalizowany, natywny szablon SNMP dla serwerów NAS firmy QNAP (testowany na modelach TVS-473e oraz TS-251). Zaprojektowany dla środowisk produkcyjnych: odpytywanie SNMP stanu systemu, pamięci masowej i sieci, pułapki SNMP ze zdarzeniami QTS, preprocessing JavaScript, makra z kontekstem oraz drzewa zależności, aby zapobiegać fałszywym alarmom.
 
-**Wersja szablonu:** 5.4.0 (Release)  
+**Wersja szablonu:** 5.5.0 (Release)  
 **Wymagania:** Zabbix 8.0+  
 **Autor:** Grzegorz Cześnik (grzegorz@net59.pl)
 
 ---
+
+## ✅ Co nowego w wersji 5.5.0 (względem 5.4.0)
+
+Nic z 5.4.0 nie jest usuwane, żaden klucz itemu ani tag z 5.4.0 się nie zmienia; import na 5.4.0 dodaje jeden item, jeden prototyp itemu, jeden prototyp triggera i widget dashboardu oraz zmienia nazwę, wyrażenie i opis triggera statusu wolumenu. Sprawdzone na TVS-473e (QTS 5.2.12) i TS-251 (QTS 5.2.11).
+* **Pamięć kluczowych aplikacji:** item *Processes: Memory raw data* (jeden walk SNMP `hrSWRunName` i `hrSWRunPerfMem`, co 15 minut, bez zapisu, timeout 10 s) i w *Process Discovery* prototyp *{proces}: Memory used* – łączna pamięć rezydentna wszystkich uruchomionych procesów o tej nazwie, w bajtach. Porównane z `snmpget` dla każdego PID: mysqld i smbd co do bajta, Plex z różnicą 0,1 %; różnica przy RTRR to jeden krótko działający dodatkowy proces. Dashboard *Services*: tabela *Memory of applications* (*Top items*).
+* **Stan Warning wolumenu osobno od stanów krytycznych:** *{wolumen}: Status is not Ready* (High) to teraz *{wolumen}: Status is critical* (High) i zgłasza się przy każdym stanie innym niż `Ready` i `Warning`; nowy *{wolumen}: Status is Warning* (Average) obejmuje `Warning`. Powód: QTS ustawia wolumen na *Warning*, gdy zajęte miejsce przekroczy próg alarmu pojemności w QTS (domyślnie 80 %), a wtedy zgłasza się też *Low free space* – pełny wolumen nie daje już problemu High. Zaobserwowane na TVS-473e: *Warning* wolumenu razem z pułapką QTS *Volume … has reached the space alert threshold*. Test wyrażeń: `Warning` → tylko *Warning*; `Error` → tylko *critical*; `Ready` → żaden.
+* **Sprawdzone na QTS 5.2.12:** po aktualizacji TVS-473e z 5.2.11.3683 do 5.2.12.3715 żaden item nie jest *Not supported*; *Firmware version has changed* pokazał `5.2.11.3683 → 5.2.12.3715`; wartości UPS, flagi usług (GET) i wszystkie tabele wentylatorów bez zmian.
+* **Sprawdzone i pominięte:** wentylator procesora TVS-473 i ustawienia *Inteligentnego chłodzenia* QTS (tryb, progi) – nie ma ich w żadnej tabeli SNMP (NAS-MIB i QTS-MIB, ponownie odczytane wszystkie cztery tabele wentylatorów).
 
 ## ✅ Co nowego w wersji 5.4.0 (względem 5.3.0)
 
@@ -734,6 +762,12 @@ Wersje 3.1.0–3.4.0 były wewnętrznymi wersjami roboczymi i nie zostały opubl
 Pełna lista: [CHANGELOG.md](CHANGELOG.md).
 
 ---
+
+## ⬆️ Uwagi do aktualizacji (5.4.0 → 5.5.0)
+
+* **Import na 5.4.0** z *Create new* i *Update existing*; zaznacz *Template dashboards*, żeby dostać nowy widget. Nic nie jest usuwane, historia zostaje.
+* **Status wolumenu:** otwarty problem *Status is not Ready* wolumenu w stanie *Warning* zamyka się przy następnym odczycie statusu, a zamiast niego otwiera się *Status is Warning* (Average). Trigger zachowuje UUID, więc akcje dopasowane po nazwie muszą używać nowej nazwy *Status is critical*.
+* **Itemy *Memory used*** pojawiają się przy następnym *Process Discovery*, a wartości dostają przy następnym *Processes: Memory raw data* (do 15 minut; *Execute now* na tym itemie).
 
 ## ⬆️ Uwagi do aktualizacji (5.3.0 → 5.4.0)
 
@@ -963,9 +997,9 @@ Makra dla wolumenów, pul i interfejsów obsługują kontekst, więc próg dla p
 * **Fan Discovery** (zależna od *Fans: Raw data*): prędkość (RPM) i status kontrolera wentylatorów NAS-a, kart QM2 i jednostek rozszerzających, nazwane modelem obudowy, np. `Fan 2 (QM2-2P-244A): Speed`.
 * **Storage Pool Discovery**: pojemność, wolne miejsce, zajętość i status (*Ready*, *Warning*, *Not ready*, *Error*) każdej puli pamięci (QTS-MIB), triggery statusu i małej ilości wolnego miejsca, prognoza zapełnienia i *Time until full*.
 * **RAID Group Discovery**: status macierzy (stany QTS zamienione na kody liczbowe), pojemność i postęp odbudowy. *Free space* domyślnie wyłączony (QTS raportuje 0).
-* **Logical Volume Discovery**: wolne miejsce, rozmiar całkowity (dokładne bajty z tabeli wolumenów QTS-MIB `1.3.6.1.4.1.55062.1.10.9.1`; nazwy ze starszej tabeli, ten sam indeks – sprawdzone na 17 wolumenach) i zajętość, status wolumenu (*Status is not Ready*), triggery małej ilości wolnego miejsca i prognoza zapełnienia; *Thin volume* (QTS-MIB kolumna 7: *Yes (thin)* / *No (thick or static)*, od 5.1.0).
+* **Logical Volume Discovery**: wolne miejsce, rozmiar całkowity (dokładne bajty z tabeli wolumenów QTS-MIB `1.3.6.1.4.1.55062.1.10.9.1`; nazwy ze starszej tabeli, ten sam indeks – sprawdzone na 17 wolumenach) i zajętość, status wolumenu (*Status is critical*, High; *Status is Warning*, Average), triggery małej ilości wolnego miejsca i prognoza zapełnienia; *Thin volume* (QTS-MIB kolumna 7: *Yes (thin)* / *No (thick or static)*, od 5.1.0).
 * **QTS Application Discovery** (zależna od *QTS applications: Raw data*, co godzinę): zainstalowana wersja każdej aplikacji QTS, np. `App QVPN: Version`, i *Version changed* (Information, zamykany ręcznie). Filtr po nazwie: `{$QNAP.APP.NAME.MATCHES}` / `{$QNAP.APP.NAME.NOT_MATCHES}`. Itemy odinstalowanej aplikacji są od razu wyłączane i usuwane po 30 dniach.
-* **Process Discovery** (zależna od *Processes: Raw data*, co 5 minut): liczba uruchomionych procesów dla każdego procesu QTS, którego nazwa pasuje do `{$QNAP.PROC.NAME.MATCHES}`, np. `smbd: Running instances`, i *Process … is not running* (Average, zamykany ręcznie). Odkrywane są tylko działające procesy; zatrzymany proces nie jest wyłączany, więc jego item dostaje 0; itemy są usuwane 7 dni po zatrzymaniu procesu.
+* **Process Discovery** (zależna od *Processes: Raw data*, co 5 minut): liczba uruchomionych procesów dla każdego procesu QTS, którego nazwa pasuje do `{$QNAP.PROC.NAME.MATCHES}`, np. `smbd: Running instances`, i *Process … is not running* (Average, zamykany ręcznie); od 5.5.0 także *{proces}: Memory used* (łączna pamięć jego procesów, z *Processes: Memory raw data*, co 15 minut). Odkrywane są tylko działające procesy; zatrzymany proces nie jest wyłączany, więc jego item dostaje 0; itemy są usuwane 7 dni po zatrzymaniu procesu.
 
 ---
 
@@ -1042,7 +1076,8 @@ Wszystkie nazwy triggerów kończą się na `on {HOST.NAME}` (pominięte poniże
 | RAID Group | `RAID {#RAIDID}: Status is critical (Degraded/Failed)` | High | health | ✓ |  |
 | RAID Group | `RAID {#RAIDID}: Status is not responding (No data)` | Average | availability |  |  |
 | Logical Volume | `{volume}: Will be full in less than {$VFS.FULL.DAYS.WARN:"{#VOLUMENAME}"} days` | Warning | capacity | ✓ | manual close |
-| Logical Volume | `{volume}: Status is not Ready` | High | health | ✓ |  |
+| Logical Volume | `{volume}: Status is critical` | High | health | ✓ |  |
+| Logical Volume | `{volume}: Status is Warning` | Average | health | ✓ |  |
 | Logical Volume | `{volume}: Status is not responding (No data)` | Average | availability |  |  |
 | Logical Volume | `{volume}: Critically low free space` | High | capacity | ✓ |  |
 | Logical Volume | `{volume}: Low free space` | Warning | capacity | ✓ |  |
@@ -1062,7 +1097,7 @@ Wbudowany, wielostronicowy dashboard (pokaz slajdów można włączyć ręcznie)
 * **Network & Services:** status interfejsów, lustrzany wykres ruchu (przychodzący nad zerem, wychodzący pod zerem), *Interface Health* (prędkość i błędy każdego portu; żółty przy każdym błędzie, czerwony od 2 błędów/s), dostępność SMB, WWW QTS i NFS, wykres czasu odpowiedzi pingu i strata pakietów.
 * **Hardware Health:** temperatura CPU i systemu w czasie, obciążenie rdzeni, status i prędkość wentylatorów.
 * **UPS:** model, połączenie, status, data produkcji, typ baterii i próg ostrzeżenia; wskaźniki naładowania baterii i obciążenia; wykres naładowania i obciążenia z zaznaczonymi problemami UPS; problemy UPS (tag `component: power`).
-* **Services:** kafelki uruchomionych VM i kontenerów, zapytań ze złym community w ostatniej godzinie; Telnetu, SSH, FTP, FTP bez TLS, NFS v2/v3 i NFS v4; honeycomb *Processes* (czerwony przy 0); wykresy VM i kontenerów oraz zapytań ze złym community; *Service problems* (tag `scope: security` albo `component: application`).
+* **Services:** kafelki uruchomionych VM i kontenerów, zapytań ze złym community w ostatniej godzinie; Telnetu, SSH, FTP, FTP bez TLS, NFS v2/v3 i NFS v4; honeycomb *Processes* (czerwony przy 0); wykresy VM i kontenerów oraz zapytań ze złym community; *Service problems* (tag `scope: security` albo `component: application`); *Memory of applications* (pamięć odkrytych procesów).
 
 ---
 
@@ -1095,7 +1130,7 @@ Wbudowany, wielostronicowy dashboard (pokaz slajdów można włączyć ręcznie)
 | Kolory dashboardu nie uwzględniają progu zmienionego na hoście (np. `{$TEMP.CPU.CRIT}`) | Progi w widgetach dashboardu są liczbami, nie makrami | Popraw też progi widgetów w dashboardzie szablonu |
 | *Will be full in less than N days* nie zgłasza się zaraz po podłączeniu albo zgłasza się po jednorazowym dużym kopiowaniu | `timeleft()` ekstrapoluje trend wolnego miejsca z okresu `{$VFS.FULL.TREND}` / `{$POOL.FULL.TREND}` (domyślnie 7 dni) | Normalne; zamyka się sam, gdy prognoza przekroczy dwukrotność progu, co po jednorazowym kopiowaniu albo porządkach może potrwać tyle, ile okres trendu (stare wartości muszą wypaść z okna); po porządkach możesz go zamknąć ręcznie. *Time until full* pokazuje aktualną prognozę |
 | *Open QTS* otwiera zły adres | Link używa `{HOST.CONN}` (adres interfejsu SNMP hosta), `{$QNAP.WEB.SCHEME}` i `{$QNAP.WEB.PORT}` | Ustaw oba makra na hoście; interfejs SNMP musi mieć adres, pod którym QTS jest osiągalny z przeglądarki |
-| *Status is not Ready* zgłasza się przy krótkiej operacji (np. sprawdzanie wolumenu) | Zaobserwowano tylko `Ready` (17 wolumenów); innych tekstów statusu QTS nie znamy, więc każdy inny tekst otwiera problem | Jeśli to oczekiwane, zamknij ręcznie; zgłoś tekst statusu, żeby go obsłużyć |
+| *Status is critical* zgłasza się przy krótkiej operacji (np. sprawdzanie wolumenu) | Dotąd zaobserwowano `Ready` i `Warning` (obsługiwany przez *Status is Warning*); innych tekstów statusu QTS nie znamy, więc każdy inny tekst otwiera problem | Jeśli to oczekiwane, zamknij ręcznie; zgłoś tekst statusu, żeby go obsłużyć |
 | *Memory: Available* ma stan *Not supported* albo pokazuje złą wartość | Dotąd niespotykane: indeks 11 w `hrStorage` to *Available memory* na TVS-473e (QTS 5.2) i TS-251. Inna wersja QTS lub inny model może nie mieć tego wpisu albo mieć go pod innym indeksem | Sprawdź `snmpget -v2c -c '<COMMUNITY>' <IP-NAS> 1.3.6.1.2.1.25.2.3.1.3.11` – odpowiedź musi brzmieć `"Available memory"`. Jeśli nie, wyłącz na tym hoście *Memory: Available*, *Memory utilization* i *High memory utilization* |
 | *Physical Drive Discovery* pokazuje *item prototype with the same key already exists*, gdy podłączony jest dysk USB | 3.x: dysk USB pojawia się w tabeli dysków QTS bez etykiety slotu | Naprawione w 4.0.0 filtrem `{$QNAP.DRIVE.ENC.EXCLUDE}` (`^33$`, jednostka USB w QTS 5.2). Jeśli jednostka USB ma inne ID (QTS-MIB `1.3.6.1.4.1.55062.1.10.34`), zmień makro na hoście |
 | Dyski na karcie QM2 mają nazwy `HDD5`, `HDD6`; SSD włożony do wewnętrznego gniazda M.2 może przesunąć etykiety | Etykiety slotów pochodzą ze starszej tabeli slotów NAS-MIB, łączonej z tabelą dysków po indeksie | Po każdej zmianie dysków porównaj *Serial number* z QTS (*Pamięć masowa i migawki → Dyski/VJBOD*) |
@@ -1156,6 +1191,11 @@ Wbudowany, wielostronicowy dashboard (pokaz slajdów można włączyć ręcznie)
 | Usługa, która nie działała w chwili discovery, nie jest monitorowana | *Process Discovery* tworzy itemy tylko dla działających procesów, więc niezainstalowana aplikacja nie daje problemu | Oczekiwane; item pojawi się do 5 minut po starcie procesu |
 | *Process … is not running* zostaje po celowym usunięciu aplikacji | Item zatrzymanego procesu nie jest wyłączany, więc ma 0 | Zamknij problem ręcznie; item i trigger zostaną usunięte po 7 dniach |
 | Liczba uruchomionych instancji się zmienia (np. `RTRR` 2–4, `smbd` zależnie od klientów) | Niektóre usługi uruchamiają dodatkowe procesy dla zadań albo połączeń | Oczekiwane; problem daje tylko 0 |
+| *{proces}: Memory used* jest wyższe niż w Resource Monitor QTS | `hrSWRunPerfMem` to pamięć rezydentna każdego procesu; biblioteki i pamięć współdzielona liczą się przy każdym procesie aplikacji (np. `smbd`, `mysqld`) | Oczekiwane; traktuj to jako trend, nie dokładny RAM |
+| *Memory used* skacze na krótko (np. RTRR +14 MB) | Zadanie uruchomiło w chwili odczytu dodatkowy proces | Oczekiwane; porównaj z *Running instances* |
+| Itemy pamięci masowej (wolne miejsce, rozmiar, pule, RAID, discovery pamięci masowej) są opóźnione o kilkadziesiąt minut, widać je w *Administration → Queue* | Gdy QTS usuwa migawki albo wykonuje inne ciężkie zadania Storage & Snapshots, wolno odpowiada na tabele pamięci masowej; Zabbix je odkłada, a na chwilę także inne itemy hosta | Oczekiwane; kolejka czyści się sama ok. 15 minut po zakończeniu zadania |
+| Podczas aktualizacji firmware QTS pojawia się na kilka minut wiele problemów *… is not responding (No data)* | QTS zatrzymuje usługi sprzętowe na długo przed restartem, a NAS odpowiada na ping i częściowo na SNMP, więc *Host is unavailable* / *No SNMP data collection* nie zgłaszają się i nie mogą ich ukryć | Na czas aktualizacji ustaw w Zabbixie okres serwisowy hosta (*Data collection → Maintenance*, *With data collection*) |
+| *Firmware: Upgrade available* zostaje *No*, choć QTS proponuje już nową wersję | QTS ustawia flagę dopiero po swoim zaplanowanym sprawdzeniu aktualizacji, nie wtedy, gdy nowa wersja jest widoczna w panelu (TS-251 zgłosił ją 6 dni po dacie wydania) | Oczekiwane; trigger zadziała po następnym sprawdzeniu QTS |
 | `snmpwalk` nie pokazuje flag Telnet, FTP ani SSH | Flagi usług w QTS-MIB (`14.5`, `14.8`, `14.10`, `14.11`, `14.15`) odpowiadają tylko na bezpośredni GET (sprawdzone na obu NAS-ach) | Użyj `snmpget … 1.3.6.1.4.1.55062.1.14.5.0`; itemy Zabbixa używają GET |
 | Kafelek *FTP without TLS* jest żółty przy wyłączonym FTP | QTS trzyma flagę „dozwolony zwykły FTP” = 1 także przy wyłączonym FTP (oba NAS-y) | Oczekiwane; trigger działa tylko przy włączonym FTP |
 | Zmiana Telnetu, FTP albo SSH w QTS widać do godziny później | Itemy usług są odczytywane co godzinę | *Execute now* na itemie |
